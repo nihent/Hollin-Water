@@ -1,0 +1,3271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hollin Water</title>
+    <meta
+      name="description"
+      content="Hollin Water — a third-person 3D watercolour sketchbook world where colour spreads from your footsteps."
+    />
+    <meta property="og:title" content="Hollin Water" />
+    <meta
+      property="og:description"
+      content="Hollin Water — a third-person 3D watercolour sketchbook world where colour spreads from your footsteps."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #f9f6ee;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+        color: #3b352f;
+      }
+      #canvas-wrap {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+      body[data-state="playing"] #canvas-wrap {
+        cursor: grab;
+      }
+      body[data-state="playing"].dragging #canvas-wrap {
+        cursor: grabbing;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+      #caption {
+        position: fixed;
+        left: clamp(22px, 3.6vw, 48px);
+        bottom: clamp(18px, 3.2vh, 38px);
+        margin: 0;
+        font-family: "Bradley Hand", "Segoe Script", "Apple Chancery", Georgia, serif;
+        font-style: italic;
+        font-weight: 400;
+        font-size: clamp(16px, 1.7vw, 22px);
+        letter-spacing: 0.02em;
+        color: rgba(58, 51, 44, 0.86);
+        text-shadow: 0 1px 0 rgba(252, 249, 242, 0.9);
+        transition: opacity 0.5s ease;
+      }
+      #hint-overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        padding-bottom: clamp(54px, 10vh, 108px);
+        pointer-events: none;
+        transition: opacity 0.65s ease;
+      }
+      body[data-state="playing"] #hint-overlay,
+      body.thumb-mode #hint-overlay {
+        opacity: 0;
+      }
+      #title-mark {
+        font-family: "Bradley Hand", "Segoe Script", "Apple Chancery", Georgia, serif;
+        font-style: italic;
+        font-weight: 400;
+        font-size: clamp(28px, 4.2vw, 48px);
+        letter-spacing: 0.03em;
+        color: rgba(52, 46, 40, 0.9);
+        margin: 0 0 8px 0;
+        text-shadow: 0 1px 12px rgba(250, 246, 238, 0.95);
+      }
+      #click-hint {
+        margin: 0;
+        font-family: Georgia, "Palatino Linotype", serif;
+        font-style: italic;
+        font-size: clamp(14px, 1.3vw, 17px);
+        letter-spacing: 0.08em;
+        color: rgba(68, 60, 52, 0.84);
+        background: rgba(250, 247, 239, 0.72);
+        padding: 6px 18px;
+        border-bottom: 1px solid rgba(72, 64, 56, 0.28);
+      }
+      #controls-note {
+        position: fixed;
+        right: clamp(22px, 3.6vw, 48px);
+        bottom: clamp(18px, 3.2vh, 38px);
+        margin: 0;
+        padding: 3px 10px;
+        background: rgba(250, 247, 239, 0.78);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: rgba(62, 55, 48, 0.78);
+        opacity: 0;
+        transition: opacity 0.5s ease;
+      }
+      body[data-state="playing"] #controls-note {
+        opacity: 1;
+      }
+      body.thumb-mode #controls-note {
+        opacity: 0;
+      }
+      #pause-card {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(250, 247, 239, 0.94);
+        border: 1px solid rgba(70, 62, 54, 0.28);
+        padding: 24px 34px;
+        text-align: center;
+        pointer-events: auto;
+        display: none;
+        box-shadow: 0 12px 32px rgba(45, 38, 30, 0.12);
+      }
+      body[data-state="paused"] #pause-card {
+        display: block;
+      }
+      #pause-card h2 {
+        margin: 0 0 8px 0;
+        font-style: italic;
+        font-weight: 400;
+        font-size: 24px;
+      }
+      #pause-card p {
+        margin: 0 0 18px 0;
+        font-size: 13px;
+        color: #63594f;
+        line-height: 1.6;
+      }
+      #resume-btn {
+        font-family: Georgia, serif;
+        font-style: italic;
+        font-size: 15px;
+        color: #f9f6ee;
+        background: #3d5a63;
+        border: none;
+        padding: 9px 22px;
+        cursor: pointer;
+        letter-spacing: 0.04em;
+      }
+      #resume-btn:hover {
+        background: #2f4951;
+      }
+
+      /* Mini touch controls for phones & tablets */
+      #touch-controls {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        display: none;
+        z-index: 12;
+      }
+      body.touch-active[data-state="playing"]:not(.thumb-mode) #touch-controls {
+        display: block;
+      }
+      @media (max-width: 820px), (pointer: coarse) {
+        body[data-state="playing"]:not(.thumb-mode) #touch-controls {
+          display: block;
+        }
+        #controls-note {
+          display: none;
+        }
+        #caption {
+          top: clamp(10px, 2vh, 22px);
+          left: clamp(16px, 4vw, 28px);
+          bottom: auto;
+        }
+      }
+      body.touch-active #controls-note {
+        display: none;
+      }
+      body.touch-active #caption {
+        top: clamp(10px, 2vh, 22px);
+        left: clamp(16px, 4vw, 28px);
+        bottom: auto;
+      }
+      #joy-pad {
+        position: fixed;
+        left: clamp(18px, 5vw, 34px);
+        bottom: clamp(20px, 4vh, 36px);
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        background: rgba(250, 247, 239, 0.72);
+        border: 1.5px solid rgba(64, 56, 48, 0.36);
+        box-shadow: 0 2px 10px rgba(48, 40, 32, 0.12);
+        pointer-events: auto;
+        touch-action: none;
+      }
+      #joy-knob {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 38px;
+        height: 38px;
+        margin-left: -19px;
+        margin-top: -19px;
+        border-radius: 50%;
+        background: rgba(61, 90, 99, 0.85);
+        border: 1.5px solid rgba(250, 247, 239, 0.9);
+        box-shadow: 0 2px 6px rgba(40, 34, 28, 0.2);
+        pointer-events: none;
+        transform: translate3d(0, 0, 0);
+      }
+      #touch-actions {
+        position: fixed;
+        right: clamp(18px, 5vw, 34px);
+        bottom: clamp(22px, 4.2vh, 38px);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: auto;
+        touch-action: none;
+      }
+      .touch-btn {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(64, 56, 48, 0.38);
+        background: rgba(250, 247, 239, 0.78);
+        color: #3b352f;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        box-shadow: 0 2px 10px rgba(48, 40, 32, 0.12);
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .touch-btn:active {
+        transform: scale(0.93);
+      }
+      #btn-jump {
+        width: 52px;
+        height: 52px;
+      }
+      #btn-run.active {
+        background: rgba(217, 155, 38, 0.86);
+        border-color: rgba(124, 82, 14, 0.65);
+        color: #fffaf0;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body data-state="title">
+    <div id="canvas-wrap" data-testid="game-canvas-wrap"></div>
+    <div id="hud">
+      <div id="hint-overlay">
+        <h1 id="title-mark">hollin water</h1>
+        <p id="click-hint" data-start="true">click to walk</p>
+      </div>
+      <p id="caption" data-testid="location-caption">hollin water, the shore</p>
+      <p id="controls-note">WASD move · Shift run · Space jump · Drag/Mouse look · Wheel zoom</p>
+      <div id="pause-card" role="dialog" aria-label="Paused">
+        <h2>hollin water</h2>
+        <p>WASD to walk · Shift to run · Space to jump<br />Mouse or drag to look · Scroll wheel to zoom</p>
+        <button id="resume-btn" type="button" data-start="true">continue walking</button>
+      </div>
+      <div id="touch-controls" data-testid="touch-controls">
+        <div id="joy-pad" data-testid="touch-joystick" aria-label="Move joystick" role="application">
+          <div id="joy-knob"></div>
+        </div>
+        <div id="touch-actions">
+          <button id="btn-run" class="touch-btn" type="button" aria-label="Toggle run" aria-pressed="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 4v4l4 2-2 4 3 6"/>
+              <path d="M6 17l4-3 2-5-4-1-3 3"/>
+              <circle cx="14" cy="3" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+          <button id="btn-jump" class="touch-btn" type="button" aria-label="Jump">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 19V5"/>
+              <path d="M6 11l6-6 6 6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+      // =========================================================================
+      // Query flags & DOM state
+      // =========================================================================
+      const params = new URLSearchParams(window.location.search);
+      const isThumbMode = params.get("thumb") === "1";
+      const isAutostart = params.get("autostart") === "1";
+      if (isThumbMode) {
+        document.body.classList.add("thumb-mode");
+      }
+
+      const canvasWrap = document.getElementById("canvas-wrap");
+      const captionEl = document.getElementById("caption");
+      const resumeBtn = document.getElementById("resume-btn");
+      const clickHintEl = document.getElementById("click-hint");
+      const joyPadEl = document.getElementById("joy-pad");
+      const joyKnobEl = document.getElementById("joy-knob");
+      const btnRunEl = document.getElementById("btn-run");
+      const btnJumpEl = document.getElementById("btn-jump");
+
+      if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+        clickHintEl.textContent = "tap to walk";
+      }
+
+      // =========================================================================
+      // Pure World Math (shoreline, paths, terrain heights, collisions, wash)
+      // =========================================================================
+      const WASH_RES = 256;
+      const WASH_WORLD_SIZE = 128;
+      const WASH_HALF = WASH_WORLD_SIZE * 0.5;
+      const WASH_CELL_SIZE = WASH_WORLD_SIZE / WASH_RES;
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function hash2D(ix, iz) {
+        const s = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      function seededRandom(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      function valueNoise2D(x, z) {
+        const ix = Math.floor(x);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uz = fz * fz * (3 - 2 * fz);
+        const a = hash2D(ix, iz);
+        const b = hash2D(ix + 1, iz);
+        const c = hash2D(ix, iz + 1);
+        const d = hash2D(ix + 1, iz + 1);
+        return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+      }
+
+      function shoreZ(x) {
+        return (
+          0.5 +
+          1.4 * Math.sin(x * 0.07) -
+          0.8 * Math.cos(x * 0.17) +
+          0.0018 * x * x
+        );
+      }
+
+      function mainPathX(z) {
+        const t = Math.max(0, z - 1.0);
+        const ramp = smoothstep(0, 6.0, t);
+        return ramp * (2.6 * Math.sin(t * 0.085) + 1.2 * Math.sin(t * 0.032));
+      }
+
+      function distanceToSegmentSq(px, pz, ax, az, bx, bz) {
+        const dx = bx - ax;
+        const dz = bz - az;
+        const lenSq = dx * dx + dz * dz;
+        if (lenSq <= 1e-8) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+        const t = clamp(((px - ax) * dx + (pz - az) * dz) / lenSq, 0, 1);
+        const cx = ax + t * dx;
+        const cz = az + t * dz;
+        return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+      }
+
+      function pathFactor(x, z) {
+        if (z < -0.5 || z > 95) return 0;
+        const px = mainPathX(z);
+        const dMain = Math.abs(x - px);
+        const fMain = 1 - smoothstep(0.85, 1.95, dMain);
+
+        const branchStartX = mainPathX(13.0);
+        const dBranch1 = Math.sqrt(
+          distanceToSegmentSq(x, z, branchStartX, 13.0, -13.5, 18.5)
+        );
+        const dBranch2 = Math.sqrt(
+          distanceToSegmentSq(x, z, -13.5, 18.5, -17.6, 18.5)
+        );
+        const fBranch = Math.max(
+          1 - smoothstep(0.75, 1.65, dBranch1),
+          1 - smoothstep(0.75, 1.55, dBranch2)
+        );
+        return Math.max(fMain, fBranch);
+      }
+
+      function groundHeight(x, z) {
+        const sz = shoreZ(x);
+
+        // Far wooded hills across the lake
+        if (z < -72) {
+          const hz = -72 - z;
+          const base = Math.pow(hz, 1.15) * 0.24;
+          const ridge =
+            Math.sin(x * 0.045 + 0.5) * 3.8 +
+            Math.cos(z * 0.055) * 2.4 +
+            Math.sin((x + z) * 0.03) * 2.6;
+          const fade = smoothstep(0, 18, hz);
+          return Math.max(-1.6, -1.6 + base + ridge * fade);
+        }
+
+        // Lakebed
+        if (z < sz) {
+          const depth = sz - z;
+          return -0.22 - Math.min(2.4, depth * 0.14);
+        }
+
+        // Land slope rising southward from the shore
+        const dz = z - sz;
+        let h = 0.0;
+        if (dz < 3.5) {
+          h = smoothstep(0, 3.5, dz) * 0.45;
+        } else {
+          const landDz = dz - 3.5;
+          h = 0.45 + landDz * 0.052;
+          h +=
+            Math.sin(x * 0.06) * Math.cos(z * 0.05) * 0.42 +
+            Math.sin(x * 0.13 + z * 0.09) * 0.18;
+        }
+
+        // Far rolling fields behind and on flanks
+        const farR = Math.max(0, Math.hypot(x, Math.max(0, z - 25)) - 58);
+        if (farR > 0) {
+          h +=
+            Math.pow(farR, 1.12) * 0.08 +
+            Math.sin(x * 0.04) *
+              Math.sin(z * 0.035) *
+              2.1 *
+              smoothstep(0, 25, farR);
+        }
+
+        // Cottage & garden pad
+        const cotX = smoothstep(6.8, 3.2, Math.abs(x + 20.5));
+        const cotZ = smoothstep(5.5, 2.8, Math.abs(z - 18.5));
+        const cotPad = cotX * cotZ;
+        if (cotPad > 0) {
+          const targetCotH = 1.25;
+          h = h + (targetCotH - h) * cotPad * 0.92;
+        }
+
+        // Gentle flattening along sandy path
+        const pf = pathFactor(x, z);
+        if (pf > 0 && dz > 1.5) {
+          const smoothH = 0.45 + Math.max(0, dz - 3.5) * 0.05;
+          h = h + (smoothH - h) * pf * 0.45;
+        }
+
+        return h;
+      }
+
+      function jettyDeckY(z) {
+        const t = smoothstep(1.5, -0.4, z);
+        const shoreY = groundHeight(0, 1.5);
+        return shoreY + (0.68 - shoreY) * t;
+      }
+
+      function isOnJettyZone(x, z) {
+        return Math.abs(x) <= 1.1 && z <= 1.5 && z >= -29.8;
+      }
+
+      function walkSurfaceHeight(x, z) {
+        const gh = groundHeight(x, z);
+        if (isOnJettyZone(x, z)) {
+          return Math.max(gh, jettyDeckY(z));
+        }
+        return gh;
+      }
+
+      function getLocationCaption(x, z) {
+        if (Math.abs(x) < 3.6 && z < 0.2) {
+          return "hollin water, the jetty";
+        }
+        if (Math.hypot(x - 42.5, z - 29.5) < 9.5) {
+          return "hollin water, the beehives";
+        }
+        if (x > 9.5 && x < 47 && z > 3.5 && z < 36) {
+          return "hollin water, the orchard";
+        }
+        if (x > -32 && x < -10.5 && z > 10.5 && z < 26.5) {
+          return "hollin water, the cottage";
+        }
+        if (z < shoreZ(x) + 4.5) {
+          return "hollin water, the shore";
+        }
+        if (pathFactor(x, z) > 0.35) {
+          return "hollin water, the path";
+        }
+        return "hollin water, the meadow";
+      }
+
+      // =========================================================================
+      // Renderer & Software WebGL Guard
+      // =========================================================================
+      const isSoftwareGl = (() => {
+        const gl = document.createElement("canvas").getContext("webgl2");
+        if (!gl) return true;
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      })();
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: "high-performance",
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.NoToneMapping;
+      let currentPixelRatio = isSoftwareGl
+        ? 1.0
+        : Math.min(window.devicePixelRatio || 1, 1.75);
+      renderer.setPixelRatio(currentPixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      canvasWrap.appendChild(renderer.domElement);
+
+      renderer.domElement.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+      });
+
+      // =========================================================================
+      // Scene, Camera, Lighting (Warm late-summer sun + cool shade fill)
+      // =========================================================================
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(
+        48,
+        window.innerWidth / window.innerHeight,
+        0.2,
+        420
+      );
+
+      // Warm late-afternoon sun from west-northwest
+      const sunDir = new THREE.Vector3(-0.62, 0.42, -0.66).normalize();
+      const sunLight = new THREE.DirectionalLight(0xffe6ba, 1.85);
+      sunLight.position.copy(sunDir).multiplyScalar(85);
+      sunLight.target.position.set(0, 1, 5);
+      scene.add(sunLight);
+      scene.add(sunLight.target);
+
+      sunLight.castShadow = !isSoftwareGl;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 175;
+      const sd = 48;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      sunLight.shadow.bias = -0.0006;
+      sunLight.shadow.normalBias = 0.035;
+
+      const hemiLight = new THREE.HemisphereLight(0xc2d2f0, 0x8a8275, 0.92);
+      scene.add(hemiLight);
+
+      // Subtle warm lantern glow at end of jetty (only illuminates nearby wood)
+      const lanternLight = new THREE.PointLight(0xffb85c, 1.2, 8.5, 1.8);
+      lanternLight.position.set(1.06, 1.9, -29.35);
+      scene.add(lanternLight);
+
+      // =========================================================================
+      // Wash Map (Float DataTexture, 256x256 over 128m x 128m)
+      // =========================================================================
+      const washData = new Float32Array(WASH_RES * WASH_RES * 4);
+      let totalLandCells = 0;
+      let coveredLandCells = 0;
+      for (let iy = 0; iy < WASH_RES; iy++) {
+        const wz = (iy + 0.5) * WASH_CELL_SIZE - WASH_HALF;
+        for (let ix = 0; ix < WASH_RES; ix++) {
+          const wx = (ix + 0.5) * WASH_CELL_SIZE - WASH_HALF;
+          const idx = (iy * WASH_RES + ix) * 4;
+          washData[idx] = 0.0;
+          washData[idx + 1] = 1e5;
+          washData[idx + 2] = 0.0;
+          washData[idx + 3] = 1.0;
+          if (wz >= shoreZ(wx) && Math.abs(wx) <= 58 && wz <= 58) {
+            totalLandCells++;
+          }
+        }
+      }
+
+      const washTex = new THREE.DataTexture(
+        washData,
+        WASH_RES,
+        WASH_RES,
+        THREE.RGBAFormat,
+        THREE.FloatType
+      );
+      washTex.minFilter = THREE.NearestFilter;
+      washTex.magFilter = THREE.NearestFilter;
+      washTex.wrapS = THREE.ClampToEdgeWrapping;
+      washTex.wrapT = THREE.ClampToEdgeWrapping;
+      washTex.needsUpdate = true;
+
+      let washDirty = false;
+      function stampWash(wx, wz, now, baseRadius = 3.6) {
+        const maxR = baseRadius + 0.85;
+        const minIx = Math.max(
+          0,
+          Math.floor((wx - maxR + WASH_HALF) / WASH_CELL_SIZE)
+        );
+        const maxIx = Math.min(
+          WASH_RES - 1,
+          Math.ceil((wx + maxR + WASH_HALF) / WASH_CELL_SIZE)
+        );
+        const minIy = Math.max(
+          0,
+          Math.floor((wz - maxR + WASH_HALF) / WASH_CELL_SIZE)
+        );
+        const maxIy = Math.min(
+          WASH_RES - 1,
+          Math.ceil((wz + maxR + WASH_HALF) / WASH_CELL_SIZE)
+        );
+
+        for (let iy = minIy; iy <= maxIy; iy++) {
+          const cz = (iy + 0.5) * WASH_CELL_SIZE - WASH_HALF;
+          const dz = cz - wz;
+          for (let ix = minIx; ix <= maxIx; ix++) {
+            const cx = (ix + 0.5) * WASH_CELL_SIZE - WASH_HALF;
+            const dx = cx - wx;
+            const dist = Math.hypot(dx, dz);
+            if (dist > maxR) continue;
+
+            const wobble =
+              (valueNoise2D(cx * 0.55 + 11.3, cz * 0.55 - 4.7) - 0.5) * 1.4;
+            const rEdge = baseRadius + wobble;
+            const cov = smoothstep(rEdge, rEdge - 1.15, dist);
+            if (cov <= 0.005) continue;
+
+            const reachTime = now + dist * 0.4;
+            const idx = (iy * WASH_RES + ix) * 4;
+            const oldCov = washData[idx];
+            const oldTime = washData[idx + 1];
+
+            if (cov > oldCov + 1e-4) {
+              if (oldCov <= 0.25 && cov > 0.25) {
+                if (cz >= shoreZ(cx) && Math.abs(cx) <= 58 && cz <= 58) {
+                  coveredLandCells++;
+                }
+              }
+              washData[idx] = cov;
+              washDirty = true;
+            }
+            if (reachTime < oldTime && cov > 0.04) {
+              washData[idx + 1] = reachTime;
+              washDirty = true;
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // Shared Shader Uniforms & Surface Shader Patch (Lambert + Repaint)
+      // =========================================================================
+      const sharedUniforms = {
+        uTime: { value: 0.0 },
+        uWashMap: { value: washTex },
+        uSkyWashTime: { value: -1.0 },
+        uLastWash: { value: new THREE.Vector3(0, 0, -1.0) },
+        uSunDir: { value: sunDir.clone() },
+      };
+
+      const GLSL_NOISE = `
+        float h21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(h21(i), h21(i + vec2(1.0, 0.0)), u.x),
+            mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+        float fbm2(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            s += a * vnoise(p);
+            p = p * 2.07 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return s;
+        }
+        float h31(vec3 p) {
+          p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+          p += dot(p, p.yxz + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+        float vnoise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          vec3 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(
+              mix(h31(i), h31(i + vec3(1,0,0)), u.x),
+              mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), u.x),
+              u.y
+            ),
+            mix(
+              mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), u.x),
+              mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), u.x),
+              u.y
+            ),
+            u.z
+          );
+        }
+        float fbm3(vec3 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            s += a * vnoise3(p);
+            p = p * 2.03 + vec3(7.3, 13.1, 19.7);
+            a *= 0.5;
+          }
+          return s;
+        }
+      `;
+
+      function createWatercolourMaterial({
+        doubleSide = true,
+        alwaysPainted = false,
+        useDynamicRoot = false,
+        dynamicRoot = new THREE.Vector3(0, 0, 0.25),
+      } = {}) {
+        const mat = new THREE.MeshLambertMaterial({
+          vertexColors: true,
+          side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+        });
+
+        const localUniforms = {
+          uAlwaysPainted: { value: alwaysPainted ? 1.0 : 0.0 },
+          uUseDynamicRoot: { value: useDynamicRoot ? 1.0 : 0.0 },
+          uDynamicRoot: { value: dynamicRoot.clone() },
+        };
+        mat.userData.localUniforms = localUniforms;
+
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = sharedUniforms.uTime;
+          shader.uniforms.uWashMap = sharedUniforms.uWashMap;
+          shader.uniforms.uLastWash = sharedUniforms.uLastWash;
+          shader.uniforms.uSunDir = sharedUniforms.uSunDir;
+          shader.uniforms.uAlwaysPainted = localUniforms.uAlwaysPainted;
+          shader.uniforms.uUseDynamicRoot = localUniforms.uUseDynamicRoot;
+          shader.uniforms.uDynamicRoot = localUniforms.uDynamicRoot;
+
+          shader.vertexShader =
+            `
+            attribute vec3 aRoot;
+            attribute float aKind;
+            uniform float uTime;
+            varying vec3 vWPos;
+            varying vec3 vWNormal;
+            varying vec3 vRootData;
+            varying float vKind;
+            ` +
+            shader.vertexShader
+              .replace(
+                "#include <begin_vertex>",
+                `
+                #include <begin_vertex>
+                if (aKind > 1.5 && aKind < 2.5) {
+                  float shoreFade = smoothstep(-0.3, -3.5, position.z);
+                  transformed.y += (sin(position.x * 0.52 + uTime * 1.15) * 0.016 +
+                                    cos(position.z * 0.68 - uTime * 0.9) * 0.013) * shoreFade;
+                }
+                `
+              )
+              .replace(
+                "#include <project_vertex>",
+                `
+                #include <project_vertex>
+                vec4 wcWp = modelMatrix * vec4(transformed, 1.0);
+                vWPos = wcWp.xyz;
+                vWNormal = normalize(mat3(modelMatrix) * objectNormal);
+                vRootData = aRoot;
+                vKind = aKind;
+                `
+              );
+
+          shader.fragmentShader =
+            `
+            uniform float uTime;
+            uniform sampler2D uWashMap;
+            uniform vec3 uLastWash;
+            uniform vec3 uSunDir;
+            uniform float uAlwaysPainted;
+            uniform float uUseDynamicRoot;
+            uniform vec3 uDynamicRoot;
+            varying vec3 vWPos;
+            varying vec3 vWNormal;
+            varying vec3 vRootData;
+            varying float vKind;
+            ${GLSL_NOISE}
+
+            vec2 sampleWash(vec2 rz) {
+              vec2 uv = clamp((rz + 64.0) / 128.0, vec2(0.002), vec2(0.998));
+              vec2 p = uv * 256.0 - 0.5;
+              vec2 f = fract(p);
+              vec2 i = floor(p);
+              vec2 u = f * f * (3.0 - 2.0 * f);
+              vec4 t00 = texture2D(uWashMap, (i + vec2(0.5, 0.5)) / 256.0);
+              vec4 t10 = texture2D(uWashMap, (i + vec2(1.5, 0.5)) / 256.0);
+              vec4 t01 = texture2D(uWashMap, (i + vec2(0.5, 1.5)) / 256.0);
+              vec4 t11 = texture2D(uWashMap, (i + vec2(1.5, 1.5)) / 256.0);
+              float w00 = (1.0 - u.x) * (1.0 - u.y);
+              float w10 = u.x * (1.0 - u.y);
+              float w01 = (1.0 - u.x) * u.y;
+              float w11 = u.x * u.y;
+              float cov = t00.r * w00 + t10.r * w10 + t01.r * w01 + t11.r * w11;
+              float cw00 = w00 * step(0.01, t00.r);
+              float cw10 = w10 * step(0.01, t10.r);
+              float cw01 = w01 * step(0.01, t01.r);
+              float cw11 = w11 * step(0.01, t11.r);
+              float cwSum = cw00 + cw10 + cw01 + cw11;
+              float firstT = cwSum > 0.0001
+                ? (t00.g * cw00 + t10.g * cw10 + t01.g * cw01 + t11.g * cw11) / cwSum
+                : 100000.0;
+              return vec2(cov, firstT);
+            }
+
+            float octaveHatch(float coord, float w) {
+              float targetP = 4.6 * max(w, 0.0006);
+              float lg = log2(targetP);
+              float oct = floor(lg);
+              float fr = fract(lg);
+              float pA = exp2(oct);
+              float pB = exp2(oct + 1.0);
+              float sA = abs(fract(coord / pA) - 0.5) * 2.0;
+              float sB = abs(fract(coord / pB) - 0.5) * 2.0;
+              return mix(sA, sB, fr);
+            }
+            ` +
+            shader.fragmentShader.replace(
+              "#include <opaque_fragment>",
+              `
+              #include <opaque_fragment>
+
+              // 1. Lighting relative to surface flat colour (compensate Lambert 1/PI factor)
+              vec3 flatCol = clamp(diffuseColor.rgb, 0.004, 1.0);
+              float lumFlat = max(dot(flatCol, vec3(0.299, 0.587, 0.114)), 0.04);
+              float lumLit = dot(outgoingLight, vec3(0.299, 0.587, 0.114)) * 3.14159;
+              float relLit = clamp(lumLit / lumFlat, 0.0, 2.2);
+              float directRatio = clamp((dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114)) * 3.14159) / lumFlat, 0.0, 1.8);
+              float shadeAmt = smoothstep(0.95, 0.35, relLit);
+
+              // World-space paper tooth
+              float toothA = vnoise3(vWPos * 3.8);
+              float toothB = vnoise3(vWPos * 14.5);
+              float paperTooth = 0.65 * toothA + 0.35 * toothB;
+              vec3 paperBase = vec3(0.962, 0.942, 0.896) * (0.975 + 0.045 * paperTooth);
+
+              // 2. Unpainted graphite underdrawing with world-space octave hatching
+              float h1 = dot(vWPos, normalize(vec3(0.66, 0.52, 0.54)));
+              float h2 = dot(vWPos, normalize(vec3(-0.60, 0.54, 0.59)));
+              float w1 = length(vec2(dFdx(h1), dFdy(h1)));
+              float w2 = length(vec2(dFdx(h2), dFdy(h2)));
+              float line1 = octaveHatch(h1, w1);
+              float line2 = octaveHatch(h2, w2);
+
+              float toothBreak = 0.80 + 0.40 * paperTooth;
+              float hatchMask1 = smoothstep(0.26 + 0.44 * shadeAmt, 0.06 + 0.22 * shadeAmt, line1 * toothBreak) * smoothstep(0.24, 0.58, shadeAmt);
+              float hatchMask2 = smoothstep(0.22 + 0.26 * shadeAmt, 0.04 + 0.12 * shadeAmt, line2 * toothBreak) * smoothstep(0.56, 0.88, shadeAmt);
+              float hatchInk = clamp(hatchMask1 * 0.68 + hatchMask2 * 0.62, 0.0, 0.85);
+
+              // Grass short pencil strokes (aKind ~ 0)
+              if (vKind < 0.5) {
+                vec2 gUv = vec2(vWPos.x * 2.6 + vWPos.z * 0.8, vWPos.z * 5.6 - vWPos.x * 1.1);
+                float flick = vnoise(gUv * vec2(1.0, 0.24)) * vnoise(gUv * vec2(3.3, 0.72));
+                float stroke = smoothstep(0.42, 0.62, flick) * (0.28 + 0.26 * shadeAmt);
+                hatchInk = max(hatchInk, stroke * 0.50);
+              }
+
+              // Lake loose horizontal ripple lines (aKind ~ 2)
+              if (vKind > 1.5 && vKind < 2.5) {
+                float rCoord = vWPos.z * 1.95 + vnoise(vWPos.xz * 0.45 + vec2(uTime * 0.05, 0.0)) * 0.75;
+                float rWave = abs(fract(rCoord) - 0.5) * 2.0;
+                float rBreak = smoothstep(0.38, 0.72, vnoise(vec2(vWPos.x * 0.35 + uTime * 0.04, vWPos.z * 1.4)));
+                float rippleLine = smoothstep(0.18, 0.03, rWave) * rBreak * 0.48;
+                hatchInk = max(hatchInk * 0.25, rippleLine);
+              }
+
+              // Subtle tonal hint of graphite on dark objects (doors, roofs, trees)
+              float darkMass = smoothstep(0.32, 0.05, lumFlat) * 0.14 * (0.6 + 0.4 * paperTooth);
+              float graphiteAmt = clamp(hatchInk + darkMass, 0.0, 0.82);
+              vec3 graphiteCol = vec3(0.095, 0.085, 0.075);
+              vec3 sketchCol = mix(paperBase, graphiteCol, graphiteAmt * 0.72);
+
+              // 3. Wash map + root age calculation
+              vec3 root = uUseDynamicRoot > 0.5 ? uDynamicRoot : vRootData;
+              vec2 wash = sampleWash(root.xy);
+              float edgeN = fbm3(vWPos * 0.42) * 1.35 + fbm2(vWPos.xz * 0.14) * 0.85;
+              float rawAge = uTime - wash.y - root.z - edgeN * 0.65;
+
+              // Last wash wave expanding from walker across everything to horizon
+              float lastAge = -10.0;
+              if (uLastWash.z >= 0.0) {
+                float distToWave = length(vWPos.xz - uLastWash.xy);
+                lastAge = uTime - uLastWash.z - distToWave * 0.052 - edgeN * 0.55;
+              }
+
+              float activeCov = wash.x;
+              if (lastAge > 0.0) {
+                activeCov = max(activeCov, smoothstep(0.0, 0.6, lastAge));
+              }
+              float effAge = max(rawAge, lastAge);
+              float paintT = uAlwaysPainted > 0.5 ? 1.0 : smoothstep(0.0, 0.85, effAge) * smoothstep(0.02, 0.32, activeCov);
+
+              // 4. Watercolour painting
+              // Big soft pigment blooms
+              float bloom = 0.68 + 0.58 * fbm3(vWPos * 0.17 + vec3(2.4, 0.0, 5.1));
+              float microGran = 0.90 + 0.22 * paperTooth;
+              float pigmentDensity = clamp(bloom * microGran, 0.45, 1.35);
+
+              // Light: paper left nearly bare under warm glaze; Shade: cool violet glaze
+              float sunFactor = smoothstep(0.18, 0.92, directRatio * 0.72 + relLit * 0.38);
+              vec3 warmGlaze = flatCol * vec3(1.16, 1.08, 0.88);
+              float glazeStrength = uAlwaysPainted > 0.5
+                ? 0.88
+                : clamp((vKind > 5.5 ? 0.78 : 0.54) * pigmentDensity, 0.28, 0.85);
+              vec3 lightWash = mix(paperBase * vec3(1.01, 0.99, 0.92), warmGlaze, glazeStrength);
+
+              vec3 violetShade = vec3(0.16, 0.13, 0.28);
+              vec3 darkPigment = mix(flatCol * 0.68, violetShade, uAlwaysPainted > 0.5 ? 0.26 : 0.44) * (0.90 + 0.18 * paperTooth);
+              vec3 paintCol = mix(darkPigment, lightWash, sunFactor);
+
+              // Painted grass strokes (lighter-yellower & darker-cooler lying away from eye)
+              if (vKind < 0.5) {
+                vec2 toEye = normalize(vWPos.xz - cameraPosition.xz + vec2(0.0001));
+                vec2 perpEye = vec2(-toEye.y, toEye.x);
+                vec2 strokeUv = vec2(dot(vWPos.xz, perpEye) * 5.4, dot(vWPos.xz, toEye) * 1.45);
+                float blade = vnoise(strokeUv) * vnoise(strokeUv * 1.9 + vec2(4.2, 1.7));
+                float lightStroke = smoothstep(0.36, 0.64, blade) * sunFactor;
+                float darkStroke = smoothstep(0.32, 0.09, blade);
+                paintCol = mix(paintCol, paintCol * vec3(1.24, 1.26, 0.78) + vec3(0.035, 0.035, 0.0), lightStroke * 0.58);
+                paintCol = mix(paintCol, paintCol * vec3(0.72, 0.82, 0.98), darkStroke * 0.42);
+              }
+
+              // Painted water: drifting streaks & paper-white glints
+              if (vKind > 1.5 && vKind < 2.5) {
+                vec2 wUv = vec2(vWPos.x * 0.48 + uTime * 0.08, vWPos.z * 2.2 - uTime * 0.03);
+                float streak = fbm2(wUv);
+                vec3 deepTeal = vec3(0.055, 0.145, 0.195);
+                vec3 paleRefl = vec3(0.42, 0.48, 0.54);
+                paintCol = mix(deepTeal, paleRefl, smoothstep(0.28, 0.76, streak));
+                // Warm afternoon reflection toward sun
+                float sunTrack = smoothstep(26.0, 0.0, abs(vWPos.x - vWPos.z * 0.45));
+                paintCol = mix(paintCol, vec3(0.68, 0.56, 0.36), sunTrack * 0.25 * (0.4 + 0.6 * streak));
+                // Crisp paper-white glints
+                vec3 viewD = normalize(cameraPosition - vWPos);
+                vec3 wNorm = normalize(vec3(
+                  (vnoise(vWPos.xz * 2.6 + vec2(uTime * 0.5, 0.0)) - 0.5) * 0.36,
+                  1.0,
+                  (vnoise(vWPos.xz * 3.1 - vec2(0.0, uTime * 0.4)) - 0.5) * 0.42
+                ));
+                vec3 halfV = normalize(uSunDir + viewD);
+                float spec = pow(max(dot(wNorm, halfV), 0.0), 34.0);
+                float glint = smoothstep(0.22, 0.42, spec) * (0.4 + 0.6 * sunTrack);
+                paintCol = mix(paintCol, paperBase, clamp(glint, 0.0, 0.95));
+              }
+
+              // Wet advancing rim (darkens & saturates along moving paint front, dries over ~3.5s)
+              float wetBand = exp(-pow((effAge - 0.45) / 0.55, 2.0)) * smoothstep(0.0, 0.35, effAge);
+              float dryFade = 1.0 - smoothstep(1.2, 4.2, effAge);
+              float wetRim = wetBand * dryFade * smoothstep(0.05, 0.4, activeCov);
+              if (uAlwaysPainted < 0.5) {
+                paintCol = mix(paintCol, paintCol * vec3(0.56, 0.52, 0.62), wetRim * 0.62);
+              }
+
+              // Faint dried tide-line wherever a wash stopped
+              if (uAlwaysPainted < 0.5 && lastAge < 0.2) {
+                float stoppedEdge = smoothstep(0.08, 0.38, wash.x) * (1.0 - smoothstep(0.45, 0.85, wash.x));
+                float settled = smoothstep(1.5, 3.8, rawAge);
+                paintCol = mix(paintCol, paintCol * vec3(0.76, 0.72, 0.74), stoppedEdge * settled * 0.38);
+              }
+
+              // Aerial perspective: far things paler and cooler
+              float camDist = length(vWPos - cameraPosition);
+              float aerial = smoothstep(32.0, 215.0, camDist);
+              vec3 coolHaze = vec3(0.74, 0.79, 0.86);
+              paintCol = mix(paintCol, coolHaze, aerial * 0.62);
+
+              // Paper tooth in everything
+              paintCol *= (0.965 + 0.065 * paperTooth);
+
+              gl_FragColor.rgb = mix(sketchCol, paintCol, paintT);
+              `
+            );
+        };
+        return mat;
+      }
+
+      // =========================================================================
+      // Sky Dome (Pencil cloud lines -> gold/rose/blue wash from lake upward)
+      // =========================================================================
+      const skyGeo = new THREE.SphereGeometry(280, 40, 24);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        toneMapped: false,
+        uniforms: {
+          uTime: sharedUniforms.uTime,
+          uSkyWashTime: sharedUniforms.uSkyWashTime,
+          uLastWash: sharedUniforms.uLastWash,
+          uSunDir: sharedUniforms.uSunDir,
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uSkyWashTime;
+          uniform vec3 uLastWash;
+          uniform vec3 uSunDir;
+          varying vec3 vDir;
+          ${GLSL_NOISE}
+
+          void main() {
+            vec3 d = normalize(vDir);
+            vec2 skyUv = d.xz / (max(d.y, 0.06) + 0.22);
+            float tooth = vnoise(skyUv * 6.5 + 3.1);
+            vec3 paper = vec3(0.96, 0.935, 0.885) * (0.985 + 0.03 * tooth);
+
+            // Cloud shapes
+            float c1 = fbm2(skyUv * 1.15 + vec2(0.02 * uTime * 0.2, 1.7));
+            float c2 = fbm2(skyUv * 2.4 + vec2(4.3, -2.1));
+            float cloudField = c1 * 0.7 + c2 * 0.3;
+            float cloudMask = smoothstep(0.49, 0.66, cloudField) * smoothstep(0.02, 0.22, d.y);
+
+            // Pencil contour lines for clouds when unpainted (fwidth-normalized thin line)
+            float contour = abs(cloudField - 0.53);
+            float cFw = max(fwidth(cloudField), 0.005);
+            float pencilLine = smoothstep(1.9 * cFw, 0.45 * cFw, contour) * smoothstep(0.04, 0.26, d.y);
+            float pencilBreak = smoothstep(0.28, 0.68, vnoise(skyUv * 14.0));
+            vec3 sketchSky = mix(paper, vec3(0.14, 0.13, 0.12), pencilLine * pencilBreak * 0.36);
+
+            // Sky wash age: sweeps from the lake (-Z, low y) upward!
+            float skyAge = -10.0;
+            float lakeProgress = (0.45 - d.z * 0.45) + max(0.0, d.y) * 1.45;
+            float skyEdgeNoise = fbm2(skyUv * 1.8) * 0.45;
+            if (uSkyWashTime >= 0.0) {
+              skyAge = (uTime - uSkyWashTime) - (lakeProgress + skyEdgeNoise) * 1.45;
+            }
+            if (uLastWash.z >= 0.0) {
+              float lw = (uTime - uLastWash.z) - (0.8 + max(0.0, d.y) * 1.3 + skyEdgeNoise) * 1.25;
+              skyAge = max(skyAge, lw);
+            }
+            float skyT = smoothstep(0.0, 1.1, skyAge);
+
+            // Watercolour sky palette: gold low toward sun, rose mid-low, clear blue overhead
+            float sunAlign = max(dot(d, uSunDir), 0.0);
+            float lowElev = 1.0 - smoothstep(0.0, 0.38, max(d.y, 0.0));
+            vec3 clearBlue = vec3(0.24, 0.46, 0.76);
+            vec3 roseBand = vec3(0.84, 0.52, 0.56);
+            vec3 goldGlow = vec3(0.96, 0.76, 0.36);
+
+            vec3 washSky = mix(clearBlue, roseBand, lowElev * 0.78);
+            washSky = mix(washSky, goldGlow, pow(sunAlign, 2.2) * (0.45 + 0.55 * lowElev));
+
+            // Clouds left as bare paper with lavender underside
+            float underGrad = smoothstep(0.62, 0.48, cloudField) * smoothstep(0.55, 0.05, d.y + 0.15);
+            vec3 cloudCol = mix(paper, vec3(0.56, 0.50, 0.68), underGrad * 0.42);
+            washSky = mix(washSky, cloudCol, cloudMask * 0.92);
+
+            // Wet rim on sky wash edge
+            float skyRim = exp(-pow((skyAge - 0.5) / 0.5, 2.0)) * (1.0 - smoothstep(1.2, 3.2, skyAge));
+            washSky = mix(washSky, washSky * vec3(0.75, 0.70, 0.78), skyRim * 0.35);
+
+            gl_FragColor = vec4(mix(sketchSky, washSky, skyT), 1.0);
+          }
+        `,
+      });
+      const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+      scene.add(skyMesh);
+
+      // =========================================================================
+      // Geometry Helpers (tag vertex attributes for single-mesh merge)
+      // =========================================================================
+      function srgbHexToLinearArray(hex) {
+        const c = new THREE.Color(hex).convertSRGBToLinear();
+        return [c.r, c.g, c.b];
+      }
+
+      function prepGeometry(geo, hexOrFn, rootFn, kind) {
+        const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+        if (!nonIdx.attributes.normal) {
+          nonIdx.computeVertexNormals();
+        }
+        const pos = nonIdx.attributes.position;
+        const count = pos.count;
+        const colors = new Float32Array(count * 3);
+        const roots = new Float32Array(count * 3);
+        const kinds = new Float32Array(count);
+
+        const fixedRgb = Array.isArray(hexOrFn)
+          ? hexOrFn
+          : typeof hexOrFn === "number"
+            ? srgbHexToLinearArray(hexOrFn)
+            : null;
+
+        for (let i = 0; i < count; i++) {
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+
+          if (fixedRgb) {
+            colors[i * 3] = fixedRgb[0];
+            colors[i * 3 + 1] = fixedRgb[1];
+            colors[i * 3 + 2] = fixedRgb[2];
+          } else {
+            const rgb = hexOrFn(vx, vy, vz, i);
+            colors[i * 3] = rgb[0];
+            colors[i * 3 + 1] = rgb[1];
+            colors[i * 3 + 2] = rgb[2];
+          }
+
+          const rt = rootFn(vx, vy, vz);
+          roots[i * 3] = rt[0];
+          roots[i * 3 + 1] = rt[1];
+          roots[i * 3 + 2] = rt[2];
+
+          kinds[i] = typeof kind === "function" ? kind(vx, vy, vz) : kind;
+        }
+
+        nonIdx.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        nonIdx.setAttribute("aRoot", new THREE.BufferAttribute(roots, 3));
+        nonIdx.setAttribute("aKind", new THREE.BufferAttribute(kinds, 1));
+        if (nonIdx.attributes.uv) nonIdx.deleteAttribute("uv");
+        return nonIdx;
+      }
+
+      // =========================================================================
+      // Build the World (Terrain + Water + Landmarks -> 2 Merged Static Meshes)
+      // =========================================================================
+      const groundGeos = [];
+      const propGeos = [];
+      const circleColliders = [];
+      const boxColliders = [];
+      const cameraOccluders = []; // simplified meshes/proxies for camera pull-in
+
+      function addProp(geo, hexOrFn, rootFn, kind) {
+        propGeos.push(prepGeometry(geo, hexOrFn, rootFn, kind));
+      }
+
+      // --- 1. Terrain (inner high-detail 128x128 + outer rolling horizon) ---
+      {
+        const seg = 128;
+        const size = 128;
+        const tGeo = new THREE.PlaneGeometry(size, size, seg, seg);
+        tGeo.rotateX(-Math.PI / 2);
+        const pos = tGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          pos.setY(i, groundHeight(x, z));
+        }
+        tGeo.computeVertexNormals();
+
+        const cGrassA = srgbHexToLinearArray(0x7ca14d);
+        const cGrassB = srgbHexToLinearArray(0x8bb056);
+        const cGrassC = srgbHexToLinearArray(0x648a43);
+        const cSand = srgbHexToLinearArray(0xe6d6b0);
+        const cPath = srgbHexToLinearArray(0xd7be8f);
+        const cBed = srgbHexToLinearArray(0x887c65);
+
+        const prepped = prepGeometry(
+          tGeo,
+          (x, y, z) => {
+            const sz = shoreZ(x);
+            if (z < sz - 0.5) return cBed;
+            const n = valueNoise2D(x * 0.12, z * 0.12);
+            const g0 = cGrassA[0] * (1 - n) + cGrassB[0] * n;
+            const g1 = cGrassA[1] * (1 - n) + cGrassB[1] * n;
+            const g2 = cGrassA[2] * (1 - n) + cGrassB[2] * n;
+            const shadePatch = smoothstep(0.3, 0.8, valueNoise2D(x * 0.05 + 4, z * 0.05));
+            let r = g0 * (1 - shadePatch * 0.15) + cGrassC[0] * shadePatch * 0.15;
+            let g = g1 * (1 - shadePatch * 0.15) + cGrassC[1] * shadePatch * 0.15;
+            let b = g2 * (1 - shadePatch * 0.15) + cGrassC[2] * shadePatch * 0.15;
+
+            const sandBand = 1 - smoothstep(1.2, 3.2, z - sz);
+            if (sandBand > 0) {
+              r = r + (cSand[0] - r) * sandBand;
+              g = g + (cSand[1] - g) * sandBand;
+              b = b + (cSand[2] - b) * sandBand;
+            }
+            const pf = pathFactor(x, z);
+            if (pf > 0) {
+              r = r + (cPath[0] - r) * pf;
+              g = g + (cPath[1] - g) * pf;
+              b = b + (cPath[2] - b) * pf;
+            }
+            return [r, g, b];
+          },
+          (x, y, z) => {
+            if (z < -62) {
+              const dJetty = Math.hypot(x, z + 29.5);
+              return [0.0, -29.5, dJetty * 0.075];
+            }
+            const cx = clamp(x, -61, 61);
+            const cz = clamp(z, shoreZ(cx), 61);
+            const dist = Math.hypot(x - cx, z - cz);
+            return [cx, cz, dist * 0.14];
+          },
+          (x, y, z) => {
+            const sz = shoreZ(x);
+            if (z - sz < 2.2 || pathFactor(x, z) > 0.45) return 1.0;
+            return 0.0;
+          }
+        );
+        groundGeos.push(prepped);
+      }
+
+      // Outer rolling hills & fields (ring around [-64, 64] out to [-220, 220])
+      {
+        const seg = 84;
+        const size = 440;
+        const oGeo = new THREE.PlaneGeometry(size, size, seg, seg);
+        oGeo.rotateX(-Math.PI / 2);
+        const nonIdx = oGeo.toNonIndexed();
+        const pos = nonIdx.attributes.position;
+        const kept = [];
+
+        const cHill = srgbHexToLinearArray(0x5d7e52);
+        const cField = srgbHexToLinearArray(0x7c9c56);
+        const cPath = srgbHexToLinearArray(0xd7be8f);
+
+        for (let t = 0; t < pos.count; t += 3) {
+          const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
+          const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+          // Skip triangles fully inside inner high-detail terrain
+          if (Math.abs(cx) < 61 && Math.abs(cz) < 61) continue;
+          for (let k = 0; k < 3; k++) {
+            const vx = pos.getX(t + k);
+            const vz = pos.getZ(t + k);
+            kept.push(vx, groundHeight(vx, vz) - 0.06, vz);
+          }
+        }
+        const outerGeo = new THREE.BufferGeometry();
+        outerGeo.setAttribute(
+          "position",
+          new THREE.BufferAttribute(new Float32Array(kept), 3)
+        );
+        outerGeo.computeVertexNormals();
+        groundGeos.push(
+          prepGeometry(
+            outerGeo,
+            (x, y, z) => {
+              if (z < -50) {
+                const n = valueNoise2D(x * 0.04, z * 0.04);
+                return [
+                  cHill[0] * (0.85 + 0.25 * n),
+                  cHill[1] * (0.85 + 0.25 * n),
+                  cHill[2] * (0.85 + 0.25 * n),
+                ];
+              }
+              const pf = pathFactor(x, z);
+              if (pf > 0.25) return cPath;
+              const n = valueNoise2D(x * 0.03, z * 0.03);
+              return [
+                cField[0] * (0.88 + 0.22 * n),
+                cField[1] * (0.88 + 0.22 * n),
+                cField[2] * (0.88 + 0.22 * n),
+              ];
+            },
+            (x, y, z) => {
+              // Far hills & open water root at end of jetty; far fields root at nearest walkable land
+              if (z < -35) {
+                const dJetty = Math.hypot(x, z + 29.5);
+                return [0.0, -29.5, dJetty * 0.075];
+              }
+              const cx = clamp(x, -58, 58);
+              const cz = clamp(z, 2, 58);
+              const d = Math.hypot(x - cx, z - cz);
+              return [cx, cz, d * 0.14];
+            },
+            (x, y, z) => (pathFactor(x, z) > 0.4 ? 1.0 : 0.0)
+          )
+        );
+      }
+
+      // --- 2. Lake Water Surface ---
+      {
+        const wGeo = new THREE.PlaneGeometry(380, 160, 72, 42);
+        wGeo.rotateX(-Math.PI / 2);
+        wGeo.translate(0, 0.0, -72);
+        const cWater = srgbHexToLinearArray(0x4b7e8d);
+        groundGeos.push(
+          prepGeometry(
+            wGeo,
+            cWater,
+            (x, y, z) => {
+              // Near shore/jetty uses local ground/jetty; open water uses end of jetty!
+              if (Math.abs(x) < 16 && z > -32) {
+                return [clamp(x, -12, 12), clamp(z, -30, 2), 0.1];
+              }
+              const dJetty = Math.hypot(x, z + 29.5);
+              return [0.0, -29.5, dJetty * 0.065];
+            },
+            2.0
+          )
+        );
+      }
+
+      // --- 3. Wooden Jetty (30m out over water on posts) + Lantern ---
+      {
+        const rng = seededRandom(1042);
+        const plankCols = [0x8b6b4a, 0x7e5f40, 0x977652, 0x73563a];
+        // Planks from z=1.45 out to z=-29.9
+        for (let i = 0; i < 72; i++) {
+          const z = 1.4 - i * 0.44;
+          const y = jettyDeckY(z);
+          const pGeo = new THREE.BoxGeometry(2.18, 0.07, 0.36);
+          if (z > -0.35) {
+            const dy = jettyDeckY(z - 0.2) - jettyDeckY(z + 0.2);
+            pGeo.rotateX(Math.atan2(dy, -0.4));
+          }
+          pGeo.rotateY((rng() - 0.5) * 0.025);
+          pGeo.translate((rng() - 0.5) * 0.04, y - 0.035, z);
+          const col = plankCols[i % plankCols.length];
+          addProp(pGeo, col, (x, py, pz) => [x, pz, 0.22], 4.0);
+        }
+        // Long stringer beams under planks
+        for (const sx of [-0.82, 0.82]) {
+          const beam = new THREE.BoxGeometry(0.14, 0.16, 30.2);
+          beam.translate(sx, 0.56, -14.9);
+          addProp(beam, 0x674b31, (x, y, z) => [x, z, 0.18], 4.0);
+        }
+        // Posts & crossbeams
+        for (let z = -1.5; z >= -29.5; z -= 3.5) {
+          const isEnd = z < -28.0;
+          for (const px of [-1.06, 1.06]) {
+            const isLanternPost = isEnd && px > 0;
+            const postTop = isLanternPost ? 2.18 : 1.02;
+            const postH = postTop + 1.8;
+            const post = new THREE.CylinderGeometry(0.11, 0.125, postH, 8);
+            post.translate(px, postTop - postH * 0.5, z);
+            addProp(post, 0x5c432c, () => [px, z, 0.25], 4.0);
+          }
+          const cross = new THREE.BoxGeometry(2.35, 0.14, 0.14);
+          cross.translate(0, 0.44, z);
+          addProp(cross, 0x624830, (x, y, pz) => [x, pz, 0.2], 4.0);
+        }
+        // Lantern at end of jetty (x=1.06, z=-29.35)
+        const arm = new THREE.BoxGeometry(0.45, 0.07, 0.07);
+        arm.translate(0.86, 2.08, -29.35);
+        addProp(arm, 0x383b3e, () => [1.06, -29.35, 0.5], 5.0);
+
+        const glass = new THREE.CylinderGeometry(0.14, 0.11, 0.26, 6);
+        glass.translate(0.68, 1.88, -29.35);
+        addProp(glass, 0xf7cf74, () => [1.06, -29.35, 0.55], 6.0);
+
+        const cap = new THREE.ConeGeometry(0.2, 0.16, 6);
+        cap.translate(0.68, 2.08, -29.35);
+        addProp(cap, 0x383b3e, () => [1.06, -29.35, 0.6], 5.0);
+      }
+
+      // --- 4. Water Lilies either side of the jetty ---
+      {
+        const rng = seededRandom(2088);
+        const lilySpots = [
+          [-3.2, -6.5], [-4.8, -8.2], [-2.8, -10.4], [-5.4, -12.8], [-3.7, -14.9],
+          [-6.5, -9.8], [-2.3, -17.5], [-4.4, -19.2],
+          [3.1, -5.8], [4.9, -7.6], [3.5, -10.1], [6.2, -11.9], [4.2, -14.2],
+          [5.8, -8.9], [2.7, -12.6], [6.9, -14.8],
+        ];
+        for (let i = 0; i < lilySpots.length; i++) {
+          const [lx, lz] = lilySpots[i];
+          const r = 0.34 + rng() * 0.24;
+          const pad = new THREE.CircleGeometry(r, 12, 0.2, Math.PI * 1.82);
+          pad.rotateX(-Math.PI / 2);
+          pad.rotateY(rng() * Math.PI * 2);
+          pad.translate(lx, 0.035, lz);
+          addProp(pad, i % 2 === 0 ? 0x4f8444 : 0x5c944e, () => [lx, lz, 0.12], 6.0);
+
+          if (i % 2 === 0) {
+            const bloomCol = i % 4 === 0 ? 0xf2b5c4 : 0xfbf4e8;
+            for (let p = 0; p < 6; p++) {
+              const ang = (p / 6) * Math.PI * 2;
+              const pet = new THREE.ConeGeometry(0.065, 0.15, 4);
+              pet.rotateZ(0.65);
+              pet.rotateY(ang);
+              pet.translate(
+                lx + Math.cos(ang) * 0.05,
+                0.08,
+                lz + Math.sin(ang) * 0.05
+              );
+              addProp(pet, bloomCol, () => [lx, lz, 0.2], 6.0);
+            }
+          }
+        }
+      }
+
+      // --- 5. Clumps of Reeds along the shore ---
+      {
+        const rng = seededRandom(3091);
+        const reedXs = [
+          -34, -29, -24, -18, -14, -9.5, -6.5, -4.2,
+          4.4, 7.2, 11.5, 16, 21, 27, 33, 39,
+        ];
+        for (const rxBase of reedXs) {
+          const rzBase = shoreZ(rxBase) - 0.1 + (rng() - 0.5) * 0.5;
+          const gy = groundHeight(rxBase, rzBase);
+          const count = 8 + Math.floor(rng() * 5);
+          for (let b = 0; b < count; b++) {
+            const bx = rxBase + (rng() - 0.5) * 1.4;
+            const bz = rzBase + (rng() - 0.5) * 1.1;
+            const h = 0.85 + rng() * 0.65;
+            const blade = new THREE.ConeGeometry(0.032, h, 4);
+            blade.translate(0, h * 0.5, 0);
+            blade.rotateZ((rng() - 0.5) * 0.35);
+            blade.rotateX((rng() - 0.5) * 0.35);
+            blade.translate(bx, Math.max(-0.1, gy), bz);
+            addProp(
+              blade,
+              b % 2 === 0 ? 0x6c8c42 : 0x7e994b,
+              () => [rxBase, Math.max(0.5, rzBase), 0.15 + h * 0.25],
+              6.0
+            );
+            if (b % 3 === 0) {
+              const head = new THREE.CylinderGeometry(0.036, 0.036, 0.22, 6);
+              head.translate(bx, Math.max(-0.1, gy) + h * 0.82, bz);
+              addProp(head, 0x5c3c24, () => [rxBase, Math.max(0.5, rzBase), 0.35], 6.0);
+            }
+          }
+        }
+      }
+
+      // --- 6. Cottage (West), Picket Fence, Bench, Water Butt ---
+      {
+        const cx = -21.0;
+        const cz = 18.5;
+        const cy = groundHeight(cx, cz);
+        const w = 6.6;
+        const h = 3.2;
+        const d = 5.4;
+
+        // Stone plinth
+        const plinth = new THREE.BoxGeometry(w + 0.18, 0.45, d + 0.18);
+        plinth.translate(cx, cy + 0.22, cz);
+        addProp(plinth, 0x8f8a80, (x, y, z) => [x, z, 0.1], 5.0);
+
+        // Cream walls
+        const walls = new THREE.BoxGeometry(w, h, d);
+        walls.translate(cx, cy + 0.35 + h * 0.5, cz);
+        addProp(walls, 0xf2e8d2, (x, y, z) => [x, z, Math.max(0, y - cy) * 0.36], 5.0);
+
+        // Gable triangles (North & South? East-West ridge runs North-South along Z!)
+        const gableShape = new THREE.Shape();
+        gableShape.moveTo(-w * 0.5, 0);
+        gableShape.lineTo(w * 0.5, 0);
+        gableShape.lineTo(0, 2.2);
+        gableShape.closePath();
+        const gableGeo = new THREE.ExtrudeGeometry(gableShape, {
+          depth: d,
+          bevelEnabled: false,
+        });
+        gableGeo.translate(cx, cy + 0.35 + h, cz - d * 0.5);
+        addProp(gableGeo, 0xf2e8d2, (x, y, z) => [x, z, Math.max(0, y - cy) * 0.38], 5.0);
+
+        // Slate-blue pitched roof (2 sloped slabs + ridge cap)
+        const slopeLen = Math.hypot(w * 0.5 + 0.45, 2.35);
+        const slopeAngle = Math.atan2(2.2, w * 0.5);
+        for (const side of [-1, 1]) {
+          const roof = new THREE.BoxGeometry(slopeLen, 0.18, d + 0.7);
+          roof.rotateZ(side * -slopeAngle);
+          roof.translate(
+            cx + side * (w * 0.25 + 0.12),
+            cy + 0.35 + h + 1.05,
+            cz
+          );
+          addProp(roof, 0x4b6379, (x, y, z) => [x, z, Math.max(0, y - cy) * 0.42], 5.0);
+        }
+        const ridge = new THREE.BoxGeometry(0.28, 0.22, d + 0.76);
+        ridge.translate(cx, cy + 0.35 + h + 2.22, cz);
+        addProp(ridge, 0x3d5164, (x, y, z) => [x, z, 2.1], 5.0);
+
+        // Chimney + pot
+        const chimney = new THREE.BoxGeometry(0.85, 1.9, 0.85);
+        chimney.translate(cx - 0.9, cy + h + 2.1, cz - 1.7);
+        addProp(chimney, 0xa88f7b, (x, y, z) => [x, z, 2.3], 5.0);
+        const pot = new THREE.CylinderGeometry(0.14, 0.17, 0.45, 8);
+        pot.translate(cx - 0.9, cy + h + 3.2, cz - 1.7);
+        addProp(pot, 0xb86245, () => [cx - 0.9, cz - 1.7, 2.6], 5.0);
+
+        // Red Door on East wall (x = cx + w*0.5 = -17.7, z = 18.5)
+        const doorX = cx + w * 0.5;
+        const doorFrame = new THREE.BoxGeometry(0.14, 2.2, 1.18);
+        doorFrame.translate(doorX + 0.02, cy + 1.4, cz);
+        addProp(doorFrame, 0xebe4d6, () => [doorX, cz, 0.4], 5.0);
+
+        const door = new THREE.BoxGeometry(0.12, 2.04, 0.96);
+        door.translate(doorX + 0.06, cy + 1.35, cz);
+        addProp(door, 0xbe3428, () => [doorX, cz, 0.5], 6.0);
+
+        const step = new THREE.BoxGeometry(0.55, 0.18, 1.25);
+        step.translate(doorX + 0.25, cy + 0.09, cz);
+        addProp(step, 0x9b958b, () => [doorX + 0.25, cz, 0.1], 5.0);
+
+        // Helper: shuttered window with flower box
+        function addShutteredWindow(wx, wy, wz, rotY) {
+          const grp = [];
+          const pane = new THREE.BoxGeometry(0.1, 0.95, 0.86);
+          grp.push({ geo: pane, col: 0x3b4e60, kind: 5.0 });
+          const sashV = new THREE.BoxGeometry(0.13, 0.96, 0.07);
+          grp.push({ geo: sashV, col: 0xf4efe4, kind: 5.0 });
+          const sashH = new THREE.BoxGeometry(0.13, 0.07, 0.88);
+          grp.push({ geo: sashH, col: 0xf4efe4, kind: 5.0 });
+
+          for (const s of [-1, 1]) {
+            const sh = new THREE.BoxGeometry(0.08, 0.96, 0.36);
+            sh.translate(0.03, 0, s * 0.64);
+            grp.push({ geo: sh, col: 0x4e7076, kind: 4.0 });
+          }
+
+          const box = new THREE.BoxGeometry(0.28, 0.22, 0.96);
+          box.translate(0.12, -0.58, 0);
+          grp.push({ geo: box, col: 0x795a3d, kind: 4.0 });
+
+          const flCols = [0xd63b2d, 0x4573cf, 0xf2c530, 0xee8ca4];
+          for (let f = 0; f < 6; f++) {
+            const fl = new THREE.DodecahedronGeometry(0.09, 0);
+            fl.translate(0.16, -0.44 + (f % 2) * 0.05, -0.34 + f * 0.135);
+            grp.push({ geo: fl, col: flCols[f % flCols.length], kind: 6.0 });
+          }
+
+          for (const item of grp) {
+            item.geo.rotateY(rotY);
+            item.geo.translate(wx, wy, wz);
+            addProp(item.geo, item.col, () => [wx, wz, 0.65], item.kind);
+          }
+        }
+
+        // Front (East) windows flanking red door + North window facing lake
+        addShutteredWindow(doorX + 0.03, cy + 1.65, cz - 1.65, 0);
+        addShutteredWindow(doorX + 0.03, cy + 1.65, cz + 1.65, 0);
+        addShutteredWindow(cx, cy + 1.65, cz - d * 0.5 - 0.03, Math.PI * 0.5);
+
+        // Water butt at NE corner
+        const buttX = doorX + 0.42;
+        const buttZ = cz - d * 0.5 + 0.45;
+        const butt = new THREE.CylinderGeometry(0.36, 0.32, 0.95, 12);
+        butt.translate(buttX, cy + 0.48, buttZ);
+        addProp(butt, 0x524536, () => [buttX, buttZ, 0.3], 4.0);
+        for (const hy of [0.22, 0.72]) {
+          const hoop = new THREE.CylinderGeometry(0.37, 0.36, 0.05, 12);
+          hoop.translate(buttX, cy + hy, buttZ);
+          addProp(hoop, 0x35383c, () => [buttX, buttZ, 0.32], 5.0);
+        }
+        const pipe = new THREE.CylinderGeometry(0.045, 0.045, 2.7, 6);
+        pipe.translate(doorX + 0.14, cy + 2.2, buttZ);
+        addProp(pipe, 0x3b3e42, () => [buttX, buttZ, 0.7], 5.0);
+
+        // Garden bench against front wall south of door
+        const bx = doorX + 0.58;
+        const bz = cz + 1.65;
+        const seat = new THREE.BoxGeometry(0.46, 0.07, 1.55);
+        seat.translate(bx, cy + 0.48, bz);
+        addProp(seat, 0x7c5a3b, () => [bx, bz, 0.2], 4.0);
+        const back = new THREE.BoxGeometry(0.07, 0.48, 1.55);
+        back.translate(bx - 0.2, cy + 0.76, bz);
+        addProp(back, 0x7c5a3b, () => [bx, bz, 0.3], 4.0);
+        for (const lz of [-0.62, 0.62]) {
+          const leg = new THREE.BoxGeometry(0.44, 0.46, 0.08);
+          leg.translate(bx, cy + 0.23, bz + lz);
+          addProp(leg, 0x62462d, () => [bx, bz + lz, 0.15], 4.0);
+        }
+
+        // Cottage collider & camera occluder
+        boxColliders.push({
+          minX: cx - w * 0.5 - 0.2,
+          maxX: cx + w * 0.5 + 0.75,
+          minZ: cz - d * 0.5 - 0.2,
+          maxZ: cz + d * 0.5 + 0.2,
+          kind: "cottage",
+        });
+        circleColliders.push({ x: buttX, z: buttZ, r: 0.42, kind: "waterbutt" });
+        const cotOcc = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h + 1.8, d),
+          new THREE.MeshBasicMaterial()
+        );
+        cotOcc.position.set(cx, cy + (h + 1.8) * 0.5, cz);
+        cotOcc.updateMatrixWorld(true);
+        cameraOccluders.push(cotOcc);
+
+        // Picket fence around front garden (x: -17.7 to -13.5, z: 14.8 to 22.2) with gate at z in [17.6, 19.4]
+        function addPicketRun(x0, z0, x1, z1) {
+          const len = Math.hypot(x1 - x0, z1 - z0);
+          const ang = Math.atan2(z1 - z0, x1 - x0);
+          const cnt = Math.max(2, Math.floor(len / 0.28));
+          for (let i = 0; i <= cnt; i++) {
+            const t = i / cnt;
+            const px = x0 + (x1 - x0) * t;
+            const pz = z0 + (z1 - z0) * t;
+            const py = groundHeight(px, pz);
+            const pk = new THREE.BoxGeometry(0.04, 0.78, 0.11);
+            pk.rotateY(-ang);
+            pk.translate(px, py + 0.39, pz);
+            addProp(pk, 0xf0ebe0, () => [px, pz, 0.2], 4.0);
+            const tip = new THREE.ConeGeometry(0.06, 0.14, 4);
+            tip.rotateY(Math.PI * 0.25 - ang);
+            tip.translate(px, py + 0.85, pz);
+            addProp(tip, 0xf0ebe0, () => [px, pz, 0.25], 4.0);
+          }
+          const midX = (x0 + x1) * 0.5;
+          const midZ = (z0 + z1) * 0.5;
+          const midY = groundHeight(midX, midZ);
+          for (const ry of [0.24, 0.58]) {
+            const rail = new THREE.BoxGeometry(len, 0.05, 0.05);
+            rail.rotateY(-ang);
+            rail.translate(midX, midY + ry, midZ);
+            addProp(rail, 0xe2dcd0, (x, y, z) => [x, z, 0.18], 4.0);
+          }
+        }
+        addPicketRun(-17.7, 14.8, -13.5, 14.8);
+        addPicketRun(-17.7, 22.2, -13.5, 22.2);
+        addPicketRun(-13.5, 14.8, -13.5, 17.5);
+        addPicketRun(-13.5, 19.5, -13.5, 22.2);
+
+        boxColliders.push({ minX: -17.8, maxX: -13.4, minZ: 14.65, maxZ: 14.95, kind: "fence" });
+        boxColliders.push({ minX: -17.8, maxX: -13.4, minZ: 22.05, maxZ: 22.35, kind: "fence" });
+        boxColliders.push({ minX: -13.65, maxX: -13.35, minZ: 14.8, maxZ: 17.5, kind: "fence" });
+        boxColliders.push({ minX: -13.65, maxX: -13.35, minZ: 19.5, maxZ: 22.2, kind: "fence" });
+      }
+
+      // --- 7. Big Oak beside cottage + Birches along shore ---
+      function addOakTree(ox, oz) {
+        const oy = groundHeight(ox, oz);
+        const trunk = new THREE.CylinderGeometry(0.62, 0.92, 4.2, 9);
+        trunk.translate(ox, oy + 2.0, oz);
+        addProp(trunk, 0x5c422c, () => [ox, oz, 0.45], 4.0);
+
+        const boughs = [
+          [0.9, 3.6, 0.6, 0.45, 0.3],
+          [-1.1, 3.8, -0.5, -0.55, -0.25],
+          [0.3, 3.9, -1.0, 0.15, -0.55],
+          [-0.6, 3.7, 0.9, -0.3, 0.5],
+        ];
+        for (const [dx, dy, dz, rz, rx] of boughs) {
+          const b = new THREE.CylinderGeometry(0.22, 0.34, 2.4, 7);
+          b.rotateZ(rz);
+          b.rotateX(rx);
+          b.translate(ox + dx, oy + dy, oz + dz);
+          addProp(b, 0x5c422c, () => [ox, oz, 0.9], 4.0);
+        }
+        const crownPuffs = [
+          [0, 5.8, 0, 2.6, 0x4f7d3d],
+          [1.8, 4.9, 1.0, 1.95, 0x5d8c46],
+          [-1.9, 5.1, -0.8, 2.05, 0x4b7739],
+          [0.7, 5.0, -1.8, 1.85, 0x5f8f48],
+          [-1.0, 4.8, 1.7, 1.9, 0x548340],
+          [0.2, 6.9, 0.2, 1.75, 0x67974f],
+        ];
+        for (const [px, py, pz, r, col] of crownPuffs) {
+          const puff = new THREE.IcosahedronGeometry(r, 1);
+          puff.scale(1.15, 0.84, 1.12);
+          puff.translate(ox + px, oy + py, oz + pz);
+          addProp(
+            puff,
+            col,
+            (x, y, z) => [ox, oz, 0.4 + Math.max(0, y - oy) * 0.28],
+            3.0
+          );
+        }
+        circleColliders.push({ x: ox, z: oz, r: 0.95, kind: "oak" });
+      }
+      addOakTree(-28.5, 13.5);
+
+      function addBirchTree(bx, bz, seed) {
+        const rng = seededRandom(seed);
+        const by = groundHeight(bx, bz);
+        const h = 4.6 + rng() * 1.4;
+        const lean = (rng() - 0.5) * 0.14;
+        const trunk = new THREE.CylinderGeometry(0.11, 0.19, h, 7);
+        trunk.rotateZ(lean);
+        trunk.translate(bx, by + h * 0.5 - 0.1, bz);
+        addProp(
+          trunk,
+          (x, y, z) => {
+            const band = Math.sin(y * 11.5 + seed) > 0.72;
+            return band
+              ? srgbHexToLinearArray(0x3b3733)
+              : srgbHexToLinearArray(0xede9e0);
+          },
+          () => [bx, bz, 0.35],
+          4.0
+        );
+        for (let i = 0; i < 4; i++) {
+          const r = 0.85 + rng() * 0.45;
+          const puff = new THREE.IcosahedronGeometry(r, 1);
+          puff.scale(1.05, 0.9, 1.05);
+          puff.translate(
+            bx + (rng() - 0.5) * 1.3 - lean * 2.2,
+            by + h * (0.76 + i * 0.08),
+            bz + (rng() - 0.5) * 1.3
+          );
+          addProp(
+            puff,
+            i % 2 === 0 ? 0x89ae52 : 0x9bc060,
+            (x, y, z) => [bx, bz, 0.4 + Math.max(0, y - by) * 0.28],
+            3.0
+          );
+        }
+        circleColliders.push({ x: bx, z: bz, r: 0.32, kind: "birch" });
+      }
+      const birchCoords = [
+        [-11.5, 3.2], [-18.5, 3.6], [-26.0, 4.3], [-33.0, 4.9],
+        [8.5, 2.7], [19.5, 3.1], [31.0, 3.5],
+      ];
+      birchCoords.forEach(([bx, bz], i) => addBirchTree(bx, bz, 400 + i * 19));
+
+      // --- 8. East Orchard: Apple Trees (red/yellow apples & pink blossom), Fence, 3 White Beehives ---
+      {
+        // Post-and-rail fence on lake side of orchard
+        const fxStart = 11.0;
+        const fxEnd = 44.0;
+        const fz = 5.4;
+        for (let fx = fxStart; fx <= fxEnd; fx += 2.75) {
+          const fy = groundHeight(fx, fz);
+          const post = new THREE.BoxGeometry(0.14, 1.15, 0.14);
+          post.translate(fx, fy + 0.54, fz);
+          addProp(post, 0x7e6549, () => [fx, fz, 0.2], 4.0);
+        }
+        for (let fx = fxStart; fx < fxEnd - 0.5; fx += 2.75) {
+          const nextX = Math.min(fxEnd, fx + 2.75);
+          const fy0 = groundHeight(fx, fz);
+          const fy1 = groundHeight(nextX, fz);
+          const span = nextX - fx;
+          const dy = fy1 - fy0;
+          for (const ry of [0.42, 0.84]) {
+            const rail = new THREE.BoxGeometry(span + 0.08, 0.08, 0.06);
+            rail.rotateZ(Math.atan2(dy, span));
+            rail.translate((fx + nextX) * 0.5, (fy0 + fy1) * 0.5 + ry, fz);
+            addProp(rail, 0x8d7254, (x, y, z) => [x, z, 0.22], 4.0);
+          }
+        }
+        boxColliders.push({
+          minX: fxStart - 0.15,
+          maxX: fxEnd + 0.15,
+          minZ: fz - 0.18,
+          maxZ: fz + 0.18,
+          kind: "orchard-fence",
+        });
+
+        // Loose rows of apple trees
+        const rng = seededRandom(5512);
+        const rowsZ = [10.5, 18.2, 26.0];
+        const colsX = [14.0, 21.8, 29.6, 37.4];
+        let treeIdx = 0;
+        for (const rz of rowsZ) {
+          for (const rx of colsX) {
+            const tx = rx + (rng() - 0.5) * 2.0;
+            const tz = rz + (rng() - 0.5) * 1.8;
+            const ty = groundHeight(tx, tz);
+            const isBlossom = treeIdx === 2 || treeIdx === 5 || treeIdx === 9;
+            treeIdx++;
+
+            const trunk = new THREE.CylinderGeometry(0.18, 0.28, 2.1, 7);
+            trunk.rotateZ((rng() - 0.5) * 0.12);
+            trunk.translate(tx, ty + 1.0, tz);
+            addProp(trunk, 0x624831, () => [tx, tz, 0.3], 4.0);
+
+            const crownCols = isBlossom
+              ? [0xf4c6d1, 0xeba1b4, 0xfae4ea]
+              : [0x588a42, 0x699b4d, 0x4f7e3b];
+            for (let p = 0; p < 5; p++) {
+              const ang = (p / 5) * Math.PI * 2 + rng() * 0.5;
+              const rad = p === 0 ? 0.0 : 0.75 + rng() * 0.3;
+              const px = tx + Math.cos(ang) * rad;
+              const pz = tz + Math.sin(ang) * rad;
+              const py = ty + (p === 0 ? 3.05 : 2.45 + rng() * 0.45);
+              const puff = new THREE.IcosahedronGeometry(0.95 + rng() * 0.25, 1);
+              puff.scale(1.1, 0.85, 1.1);
+              puff.translate(px, py, pz);
+              addProp(
+                puff,
+                crownCols[p % crownCols.length],
+                (x, y, z) => [tx, tz, 0.38 + Math.max(0, y - ty) * 0.3],
+                isBlossom ? 6.0 : 3.0
+              );
+            }
+
+            if (!isBlossom) {
+              const appleCount = 9;
+              for (let a = 0; a < appleCount; a++) {
+                const ang = (a / appleCount) * Math.PI * 2 + rng() * 0.4;
+                const dist = 0.8 + rng() * 0.55;
+                const ax = tx + Math.cos(ang) * dist;
+                const az = tz + Math.sin(ang) * dist;
+                const ay = ty + 2.0 + rng() * 1.15;
+                const apple = new THREE.SphereGeometry(0.105, 6, 5);
+                apple.translate(ax, ay, az);
+                addProp(
+                  apple,
+                  a % 3 === 0 ? 0xe8c23b : 0xcf382d,
+                  () => [tx, tz, 0.65],
+                  6.0
+                );
+              }
+            }
+
+            circleColliders.push({ x: tx, z: tz, r: 0.42, kind: "apple-tree" });
+          }
+        }
+
+        // Three white beehives in far corner
+        const hiveSpots = [
+          [40.8, 29.6, -0.35],
+          [42.7, 30.9, -0.5],
+          [44.3, 28.6, -0.25],
+        ];
+        for (const [hx, hz, rotY] of hiveSpots) {
+          const hy = groundHeight(hx, hz);
+          const stand = new THREE.BoxGeometry(0.72, 0.22, 0.72);
+          stand.rotateY(rotY);
+          stand.translate(hx, hy + 0.11, hz);
+          addProp(stand, 0x7c6248, () => [hx, hz, 0.15], 4.0);
+
+          const body = new THREE.BoxGeometry(0.68, 0.64, 0.68);
+          body.rotateY(rotY);
+          body.translate(hx, hy + 0.54, hz);
+          addProp(body, 0xf3f0e8, () => [hx, hz, 0.32], 5.0);
+
+          const roof = new THREE.ConeGeometry(0.56, 0.28, 4);
+          roof.rotateY(Math.PI * 0.25 + rotY);
+          roof.translate(hx, hy + 1.0, hz);
+          addProp(roof, 0xe6e1d6, () => [hx, hz, 0.46], 5.0);
+
+          circleColliders.push({ x: hx, z: hz, r: 0.55, kind: "beehive" });
+        }
+      }
+
+      // --- 9. Wildflowers everywhere (poppies, cornflowers, buttercups, daisies) ---
+      {
+        const rng = seededRandom(7731);
+        for (let i = 0; i < 185; i++) {
+          const fx = (rng() - 0.5) * 96;
+          const fz = 2.0 + rng() * 54;
+          if (fz < shoreZ(fx) + 1.6) continue;
+          if (pathFactor(fx, fz) > 0.5) continue;
+          if (fx > -24.8 && fx < -17.3 && fz > 15.4 && fz < 21.6) continue;
+
+          const fy = groundHeight(fx, fz);
+          const kindIdx = i % 4; // 0: poppy, 1: cornflower, 2: buttercup, 3: daisy
+          const stems = 3 + (i % 3);
+          for (let s = 0; s < stems; s++) {
+            const sx = fx + (rng() - 0.5) * 0.75;
+            const sz = fz + (rng() - 0.5) * 0.75;
+            const sy = groundHeight(sx, sz);
+            const sh = 0.24 + rng() * 0.22;
+
+            const stem = new THREE.CylinderGeometry(0.012, 0.015, sh, 4);
+            stem.translate(sx, sy + sh * 0.5, sz);
+            addProp(stem, 0x5c853f, () => [fx, fz, 0.14], 6.0);
+
+            if (kindIdx === 0) {
+              // Poppy (scarlet cup + dark center)
+              const cup = new THREE.ConeGeometry(0.11, 0.08, 6, 1, true);
+              cup.rotateX(Math.PI);
+              cup.translate(sx, sy + sh + 0.02, sz);
+              addProp(cup, 0xdc3728, () => [fx, fz, 0.22], 6.0);
+              const mid = new THREE.SphereGeometry(0.03, 5, 4);
+              mid.translate(sx, sy + sh + 0.03, sz);
+              addProp(mid, 0x26201c, () => [fx, fz, 0.24], 6.0);
+            } else if (kindIdx === 1) {
+              // Cornflower (cobalt)
+              const head = new THREE.DodecahedronGeometry(0.075, 0);
+              head.scale(1.1, 0.65, 1.1);
+              head.translate(sx, sy + sh + 0.02, sz);
+              addProp(head, 0x3b6fd8, () => [fx, fz, 0.22], 6.0);
+            } else if (kindIdx === 2) {
+              // Buttercup (golden yellow)
+              const cup = new THREE.DodecahedronGeometry(0.065, 0);
+              cup.scale(1.0, 0.7, 1.0);
+              cup.translate(sx, sy + sh + 0.015, sz);
+              addProp(cup, 0xf4c828, () => [fx, fz, 0.22], 6.0);
+            } else {
+              // Daisy (white petals + yellow disk)
+              const petals = new THREE.CylinderGeometry(0.09, 0.09, 0.025, 7);
+              petals.translate(sx, sy + sh + 0.01, sz);
+              addProp(petals, 0xf7f4eb, () => [fx, fz, 0.22], 6.0);
+              const disk = new THREE.SphereGeometry(0.035, 5, 4);
+              disk.translate(sx, sy + sh + 0.025, sz);
+              addProp(disk, 0xe8b525, () => [fx, fz, 0.24], 6.0);
+            }
+          }
+        }
+      }
+
+      // --- 10. Distant Copses (across the lake & behind in rolling fields) ---
+      {
+        const rng = seededRandom(8842);
+        // Across the lake wooded hills
+        for (let i = 0; i < 42; i++) {
+          const tx = (rng() - 0.5) * 230;
+          const tz = -76 - rng() * 68;
+          const ty = groundHeight(tx, tz);
+          const s = 2.6 + rng() * 3.0;
+          const crown = new THREE.IcosahedronGeometry(s, 1);
+          crown.scale(1.2, 0.9, 1.1);
+          crown.translate(tx, ty + s * 0.72, tz);
+          const col = i % 3 === 0 ? 0x4b6e46 : i % 3 === 1 ? 0x587d4f : 0x3f613f;
+          addProp(
+            crown,
+            col,
+            (x, y, z) => [0.0, -29.5, Math.hypot(tx, tz + 29.5) * 0.075],
+            3.0
+          );
+        }
+        // Rolling copses behind south & flanks
+        for (let i = 0; i < 28; i++) {
+          const ang = rng() * Math.PI; // southern semicircle
+          const rad = 64 + rng() * 58;
+          const tx = Math.cos(ang) * rad;
+          const tz = 15 + Math.sin(ang) * rad;
+          const ty = groundHeight(tx, tz);
+          const s = 2.2 + rng() * 2.4;
+          const trunk = new THREE.CylinderGeometry(0.25, 0.36, s * 1.1, 6);
+          trunk.translate(tx, ty + s * 0.5, tz);
+          const cx = clamp(tx, -58, 58);
+          const cz = clamp(tz, 4, 58);
+          const dWalk = Math.hypot(tx - cx, tz - cz);
+          addProp(trunk, 0x5e452e, () => [cx, cz, dWalk * 0.14], 4.0);
+
+          const crown = new THREE.IcosahedronGeometry(s, 1);
+          crown.scale(1.15, 0.85, 1.15);
+          crown.translate(tx, ty + s * 1.35, tz);
+          addProp(
+            crown,
+            i % 2 === 0 ? 0x548042 : 0x628f4a,
+            () => [cx, cz, dWalk * 0.14 + 0.35],
+            3.0
+          );
+        }
+      }
+
+      // --- Merge static world into 2 fast meshes (terrain+water, props+trees) ---
+      const terrainAndWaterGeo = mergeGeometries(groundGeos, false);
+      const terrainAndWaterMat = createWatercolourMaterial({ doubleSide: false });
+      const terrainAndWaterMesh = new THREE.Mesh(
+        terrainAndWaterGeo,
+        terrainAndWaterMat
+      );
+      terrainAndWaterMesh.receiveShadow = true;
+      terrainAndWaterMesh.castShadow = false;
+      scene.add(terrainAndWaterMesh);
+
+      const propsAndTreesGeo = mergeGeometries(propGeos, false);
+      const propsAndTreesMat = createWatercolourMaterial({ doubleSide: true });
+      const propsAndTreesMesh = new THREE.Mesh(
+        propsAndTreesGeo,
+        propsAndTreesMat
+      );
+      propsAndTreesMesh.castShadow = true;
+      propsAndTreesMesh.receiveShadow = true;
+      scene.add(propsAndTreesMesh);
+
+      // Dispose temporary sub-geometries
+      groundGeos.forEach((g) => g.dispose());
+      propGeos.forEach((g) => g.dispose());
+
+      // =========================================================================
+      // Teal Rowing Boat tied beside the jetty (rocking gently)
+      // =========================================================================
+      const boatX = 2.55;
+      const boatZ = -17.5;
+      const boatGroup = new THREE.Group();
+      boatGroup.position.set(boatX, 0.04, boatZ);
+      boatGroup.rotation.y = 0.16;
+
+      const boatMat = createWatercolourMaterial({
+        doubleSide: true,
+        useDynamicRoot: true,
+        dynamicRoot: new THREE.Vector3(boatX, boatZ, 0.25),
+      });
+
+      const boatParts = [];
+      function addBoatPart(geo, col, kind = 4.0) {
+        boatParts.push(
+          prepGeometry(geo, col, () => [boatX, boatZ, 0.25], kind)
+        );
+      }
+
+      // Sculpted hull via Lathe-like/Extrude boat profile
+      const hullShape = new THREE.Shape();
+      hullShape.moveTo(0, -1.65);
+      hullShape.quadraticCurveTo(0.68, -0.75, 0.72, 0.25);
+      hullShape.lineTo(0.55, 1.55);
+      hullShape.lineTo(-0.55, 1.55);
+      hullShape.lineTo(-0.72, 0.25);
+      hullShape.quadraticCurveTo(-0.68, -0.75, 0, -1.65);
+
+      const outerHull = new THREE.ExtrudeGeometry(hullShape, {
+        depth: 0.42,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.08,
+        bevelSegments: 2,
+      });
+      outerHull.rotateX(Math.PI * 0.5);
+      outerHull.translate(0, 0.34, 0);
+      addBoatPart(outerHull, 0x26757a, 5.0);
+
+      // Recessed cream/wood cockpit interior
+      const innerShape = new THREE.Shape();
+      innerShape.moveTo(0, -1.32);
+      innerShape.quadraticCurveTo(0.52, -0.62, 0.56, 0.25);
+      innerShape.lineTo(0.42, 1.35);
+      innerShape.lineTo(-0.42, 1.35);
+      innerShape.lineTo(-0.56, 0.25);
+      innerShape.quadraticCurveTo(-0.52, -0.62, 0, -1.32);
+      const innerFloor = new THREE.ExtrudeGeometry(innerShape, {
+        depth: 0.1,
+        bevelEnabled: false,
+      });
+      innerFloor.rotateX(Math.PI * 0.5);
+      innerFloor.translate(0, 0.39, 0);
+      addBoatPart(innerFloor, 0xcab38e, 4.0);
+
+      // Wooden thwarts (seats)
+      for (const tz of [-0.55, 0.25, 1.0]) {
+        const seat = new THREE.BoxGeometry(tz > 0.7 ? 0.88 : 1.12, 0.06, 0.26);
+        seat.translate(0, 0.44, tz);
+        addBoatPart(seat, 0x8f6b47, 4.0);
+      }
+
+      // Two wooden oars resting across thwarts
+      for (const [ox, rz] of [[-0.22, 0.08], [0.22, -0.06]]) {
+        const shaft = new THREE.CylinderGeometry(0.025, 0.025, 2.0, 6);
+        shaft.rotateX(Math.PI * 0.5);
+        shaft.rotateY(rz);
+        shaft.translate(ox, 0.5, 0.12);
+        addBoatPart(shaft, 0xa8825a, 4.0);
+        const blade = new THREE.BoxGeometry(0.14, 0.02, 0.46);
+        blade.rotateY(rz);
+        blade.translate(ox + Math.sin(rz) * 0.9, 0.5, 1.02);
+        addBoatPart(blade, 0xc9a578, 4.0);
+      }
+
+      const boatMerged = mergeGeometries(boatParts, false);
+      boatParts.forEach((g) => g.dispose());
+      const boatMesh = new THREE.Mesh(boatMerged, boatMat);
+      boatMesh.castShadow = true;
+      boatMesh.receiveShadow = true;
+      boatGroup.add(boatMesh);
+      scene.add(boatGroup);
+
+      // Mooring rope from jetty post to boat bow
+      {
+        const ropeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(1.06, 0.76, -15.5),
+          new THREE.Vector3(1.65, 0.36, -16.8),
+          new THREE.Vector3(2.35, 0.42, -18.9),
+        ]);
+        const ropeGeo = new THREE.TubeGeometry(ropeCurve, 12, 0.022, 5, false);
+        const ropeMesh = new THREE.Mesh(
+          prepGeometry(ropeGeo, 0xbba886, () => [1.8, -17.0, 0.2], 4.0),
+          createWatercolourMaterial({ doubleSide: false })
+        );
+        scene.add(ropeMesh);
+      }
+
+      // =========================================================================
+      // The Walker (Mustard smock+pocket, red scarf, teal beret, navy trousers,
+      // brown boots, blue paintbox on strap, long brush across back with red tip)
+      // Always in colour!
+      // =========================================================================
+      const walkerGroup = new THREE.Group();
+      const walkerMat = createWatercolourMaterial({
+        doubleSide: true,
+        alwaysPainted: true,
+      });
+
+      function makeWalkerPart(geo, hex) {
+        const m = new THREE.Mesh(
+          prepGeometry(geo, hex, () => [0, 0, 0], 5.0),
+          walkerMat
+        );
+        m.castShadow = true;
+        m.receiveShadow = true;
+        return m;
+      }
+
+      const walkerBodyPivot = new THREE.Group();
+      walkerGroup.add(walkerBodyPivot);
+
+      // Torso (mustard smock with front pocket)
+      const smock = makeWalkerPart(
+        new THREE.CylinderGeometry(0.18, 0.25, 0.68, 12),
+        0xd99b26
+      );
+      smock.position.set(0, 0.96, 0);
+      walkerBodyPivot.add(smock);
+
+      const pocket = makeWalkerPart(
+        new THREE.BoxGeometry(0.14, 0.14, 0.04),
+        0xbe821a
+      );
+      pocket.position.set(0.09, 0.84, 0.21);
+      walkerBodyPivot.add(pocket);
+
+      // Red scarf around neck + trailing end
+      const scarfCollar = makeWalkerPart(
+        new THREE.TorusGeometry(0.16, 0.055, 8, 14),
+        0xc8372b
+      );
+      scarfCollar.rotation.x = Math.PI * 0.5;
+      scarfCollar.position.set(0, 1.3, 0);
+      walkerBodyPivot.add(scarfCollar);
+
+      const scarfTail = makeWalkerPart(
+        new THREE.BoxGeometry(0.09, 0.26, 0.04),
+        0xc8372b
+      );
+      scarfTail.position.set(0.07, 1.18, 0.16);
+      scarfTail.rotation.x = -0.18;
+      scarfTail.rotation.z = -0.12;
+      walkerBodyPivot.add(scarfTail);
+
+      // Head + face + teal beret
+      const head = makeWalkerPart(new THREE.SphereGeometry(0.165, 12, 10), 0xebc5a4);
+      head.position.set(0, 1.47, 0);
+      walkerBodyPivot.add(head);
+
+      const beret = makeWalkerPart(
+        new THREE.CylinderGeometry(0.21, 0.17, 0.09, 14),
+        0x1f6e77
+      );
+      beret.position.set(-0.02, 1.61, -0.01);
+      beret.rotation.z = 0.16;
+      beret.rotation.x = -0.1;
+      walkerBodyPivot.add(beret);
+
+      const beretStem = makeWalkerPart(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.05, 6),
+        0x16565e
+      );
+      beretStem.position.set(-0.04, 1.67, -0.01);
+      beretStem.rotation.z = 0.16;
+      walkerBodyPivot.add(beretStem);
+
+      // Little blue paintbox on a strap at hip
+      const strap = makeWalkerPart(
+        new THREE.TorusGeometry(0.25, 0.018, 6, 16),
+        0x4c3220
+      );
+      strap.position.set(0.02, 0.98, 0);
+      strap.rotation.y = Math.PI * 0.5;
+      strap.rotation.x = 0.58;
+      walkerBodyPivot.add(strap);
+
+      const paintbox = makeWalkerPart(
+        new THREE.BoxGeometry(0.16, 0.15, 0.22),
+        0x2c6ca6
+      );
+      paintbox.position.set(-0.24, 0.72, -0.02);
+      paintbox.rotation.z = 0.15;
+      walkerBodyPivot.add(paintbox);
+
+      // Long brush across the back with a red tip
+      const brushGroup = new THREE.Group();
+      brushGroup.position.set(0.02, 1.08, -0.2);
+      brushGroup.rotation.z = -0.58;
+      const brushStick = makeWalkerPart(
+        new THREE.CylinderGeometry(0.018, 0.015, 1.12, 6),
+        0x7a4e2c
+      );
+      brushGroup.add(brushStick);
+      const ferrule = makeWalkerPart(
+        new THREE.CylinderGeometry(0.022, 0.02, 0.1, 6),
+        0xbac2ca
+      );
+      ferrule.position.y = 0.56;
+      brushGroup.add(ferrule);
+      const brushTip = makeWalkerPart(
+        new THREE.ConeGeometry(0.032, 0.13, 7),
+        0xd4372b
+      );
+      brushTip.position.y = 0.66;
+      brushGroup.add(brushTip);
+      walkerBodyPivot.add(brushGroup);
+
+      // Articulated Arms
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.22, 1.24, 0);
+      const lSleeve = makeWalkerPart(
+        new THREE.CylinderGeometry(0.06, 0.055, 0.42, 8),
+        0xd99b26
+      );
+      lSleeve.position.y = -0.2;
+      leftArmPivot.add(lSleeve);
+      const lHand = makeWalkerPart(new THREE.SphereGeometry(0.055, 8, 6), 0xebc5a4);
+      lHand.position.y = -0.44;
+      leftArmPivot.add(lHand);
+      walkerBodyPivot.add(leftArmPivot);
+
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.22, 1.24, 0);
+      const rSleeve = makeWalkerPart(
+        new THREE.CylinderGeometry(0.06, 0.055, 0.42, 8),
+        0xd99b26
+      );
+      rSleeve.position.y = -0.2;
+      rightArmPivot.add(rSleeve);
+      const rHand = makeWalkerPart(new THREE.SphereGeometry(0.055, 8, 6), 0xebc5a4);
+      rHand.position.y = -0.44;
+      rightArmPivot.add(rHand);
+      walkerBodyPivot.add(rightArmPivot);
+
+      // Articulated Legs (navy trousers + brown boots)
+      function makeLeg(xOff) {
+        const hipPivot = new THREE.Group();
+        hipPivot.position.set(xOff, 0.64, 0);
+        const trouser = makeWalkerPart(
+          new THREE.CylinderGeometry(0.082, 0.072, 0.44, 8),
+          0x1d3152
+        );
+        trouser.position.y = -0.22;
+        hipPivot.add(trouser);
+
+        const kneePivot = new THREE.Group();
+        kneePivot.position.set(0, -0.44, 0);
+        const bootShaft = makeWalkerPart(
+          new THREE.CylinderGeometry(0.072, 0.068, 0.16, 8),
+          0x5c3921
+        );
+        bootShaft.position.y = -0.07;
+        kneePivot.add(bootShaft);
+        const bootFoot = makeWalkerPart(
+          new THREE.BoxGeometry(0.11, 0.08, 0.2),
+          0x4d2f1b
+        );
+        bootFoot.position.set(0, -0.16, 0.045);
+        kneePivot.add(bootFoot);
+
+        hipPivot.add(kneePivot);
+        return { hipPivot, kneePivot };
+      }
+      const leftLeg = makeLeg(-0.105);
+      const rightLeg = makeLeg(0.105);
+      walkerBodyPivot.add(leftLeg.hipPivot);
+      walkerBodyPivot.add(rightLeg.hipPivot);
+
+      scene.add(walkerGroup);
+
+      // =========================================================================
+      // Post-Processing Pipeline (colorRT + edgeRT -> wobbly graphite + paper + margin)
+      // =========================================================================
+      function makeRT(w, h) {
+        return new THREE.WebGLRenderTarget(w, h, {
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat,
+          type: THREE.UnsignedByteType,
+        });
+      }
+      let rtW = Math.max(2, Math.floor(window.innerWidth * currentPixelRatio));
+      let rtH = Math.max(2, Math.floor(window.innerHeight * currentPixelRatio));
+      let colorRT = makeRT(rtW, rtH);
+      let edgeRT = makeRT(rtW, rtH);
+
+      const edgeOverrideMat = new THREE.ShaderMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        vertexShader: `
+          attribute float aKind;
+          varying vec3 vFlatCol;
+          varying float vViewZ;
+          void main() {
+            vFlatCol = color;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vViewZ = -mvPos.z;
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vFlatCol;
+          varying float vViewZ;
+          void main() {
+            float d = clamp(sqrt(max(vViewZ, 0.0) / 210.0), 0.0, 0.985);
+            vec3 c = pow(clamp(vFlatCol, 0.0, 1.0), vec3(0.4545));
+            gl_FragColor = vec4(c, d);
+          }
+        `,
+      });
+
+      const postScene = new THREE.Scene();
+      const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const postUniforms = {
+        tColor: { value: colorRT.texture },
+        tEdge: { value: edgeRT.texture },
+        uResolution: { value: new THREE.Vector2(rtW, rtH) },
+        uTime: sharedUniforms.uTime,
+      };
+      const postMat = new THREE.ShaderMaterial({
+        toneMapped: false,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: postUniforms,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tColor;
+          uniform sampler2D tEdge;
+          uniform vec2 uResolution;
+          uniform float uTime;
+          varying vec2 vUv;
+          ${GLSL_NOISE}
+
+          void main() {
+            vec2 px = 1.0 / uResolution;
+            float aspect = uResolution.x / max(uResolution.y, 1.0);
+
+            // Soft wobbly offset for graphite pencil outlines
+            vec2 wob = vec2(
+              vnoise(vUv * vec2(aspect * 26.0, 26.0)) - 0.5,
+              vnoise(vUv * vec2(aspect * 26.0, 26.0) + 17.3) - 0.5
+            ) * px * 1.45;
+
+            vec2 eUv = clamp(vUv + wob * 0.5, vec2(0.001), vec2(0.999));
+            vec4 e0 = texture2D(tEdge, eUv);
+            vec4 eL = texture2D(tEdge, eUv - vec2(px.x * 1.25, 0.0));
+            vec4 eR = texture2D(tEdge, eUv + vec2(px.x * 1.25, 0.0));
+            vec4 eD = texture2D(tEdge, eUv - vec2(0.0, px.y * 1.25));
+            vec4 eU = texture2D(tEdge, eUv + vec2(0.0, px.y * 1.25));
+
+            float dDiff = max(
+              max(abs(e0.a - eL.a), abs(e0.a - eR.a)),
+              max(abs(e0.a - eD.a), abs(e0.a - eU.a))
+            );
+            float maxD = max(e0.a, max(max(eL.a, eR.a), max(eD.a, eU.a)));
+            float minD = min(e0.a, min(min(eL.a, eR.a), min(eD.a, eU.a)));
+            float skyline = (maxD > 0.994 && minD < 0.992) ? 1.0 : 0.0;
+
+            float cDiff = max(
+              max(length(e0.rgb - eL.rgb), length(e0.rgb - eR.rgb)),
+              max(length(e0.rgb - eD.rgb), length(e0.rgb - eU.rgb))
+            );
+            float bothSky = (e0.a > 0.994 && minD > 0.994) ? 1.0 : 0.0;
+
+            float depthLine = smoothstep(0.018, 0.055, dDiff);
+            float colLine = smoothstep(0.09, 0.24, cDiff) * (1.0 - bothSky);
+            float outline = max(skyline * 0.85, max(depthLine, colLine * 0.72));
+
+            // Graphite tooth breakup
+            float pencilTooth = 0.55 + 0.45 * vnoise(gl_FragCoord.xy * 0.42);
+            outline *= pencilTooth;
+
+            vec3 col = texture2D(tColor, vUv).rgb;
+            vec3 graphite = vec3(0.11, 0.095, 0.085);
+            col = mix(col, graphite, clamp(outline * 0.58, 0.0, 0.65));
+
+            // Paper grain across the whole image
+            float grainA = fbm2(gl_FragCoord.xy * 0.24);
+            float grainB = vnoise(gl_FragCoord.xy * 0.85);
+            float paperGrain = (grainA * 0.65 + grainB * 0.35) - 0.5;
+            col *= (1.0 + paperGrain * 0.055);
+
+            // Convert linear to sRGB
+            vec3 srgb = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+
+            // Soft watery white margin with faint tide line just inside it
+            float mx = min(vUv.x, 1.0 - vUv.x) * aspect;
+            float my = min(vUv.y, 1.0 - vUv.y);
+            float edgeDist = min(mx, my);
+            float mNoise =
+              (fbm2(vUv * vec2(aspect * 7.5, 7.5)) - 0.5) * 0.016 +
+              (fbm2(vUv * vec2(aspect * 22.0, 22.0)) - 0.5) * 0.005;
+            float mPos = edgeDist + mNoise;
+
+            vec3 sheetPaper = vec3(0.976, 0.964, 0.938) * (1.0 + paperGrain * 0.025);
+            float insideMask = smoothstep(0.020, 0.036, mPos);
+            float tide = exp(-pow((mPos - 0.040) / 0.0055, 2.0)) * insideMask;
+            srgb = mix(srgb, srgb * vec3(0.87, 0.84, 0.82), tide * 0.55);
+            srgb = mix(sheetPaper, srgb, insideMask);
+
+            gl_FragColor = vec4(srgb, 1.0);
+          }
+        `,
+      });
+      postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+      // =========================================================================
+      // Game State, Walker Movement, Camera & Input
+      // =========================================================================
+      let gameState = "title"; // 'title' | 'playing' | 'paused'
+      const player = {
+        x: 0.0,
+        y: walkSurfaceHeight(0.0, 3.2),
+        z: 3.2,
+        vy: 0,
+        yaw: Math.PI, // facing north toward jetty & lake
+        grounded: true,
+        stridePhase: 0,
+        lastStampX: 999,
+        lastStampZ: 999,
+      };
+      walkerGroup.position.set(player.x, player.y, player.z);
+      walkerGroup.rotation.y = player.yaw;
+
+      const camState = {
+        yaw: -0.04, // camera south of walker, looking north along jetty & lake
+        pitch: 0.24,
+        dist: 6.4,
+        pos: new THREE.Vector3(0.4, 3.8, 9.6),
+        target: new THREE.Vector3(0.0, 1.5, 1.0),
+      };
+
+      const keys = new Set();
+      let jumpQueued = false;
+      let isDragging = false;
+      let lastMouseX = 0;
+      let lastMouseY = 0;
+
+      let walkActiveTime = 0;
+      let lastWashTriggered = false;
+      let skyWashTriggered = false;
+      let driftStampTimer = 0;
+      let currentCaption = "hollin water, the shore";
+
+      function setGameState(next) {
+        gameState = next;
+        document.body.dataset.state = next;
+        if (next === "playing") {
+          if (document.activeElement && document.activeElement.blur) {
+            document.activeElement.blur();
+          }
+          keys.clear();
+          jumpQueued = false;
+        } else {
+          keys.clear();
+          isDragging = false;
+          document.body.classList.remove("dragging");
+          if (document.pointerLockElement) {
+            document.exitPointerLock?.();
+          }
+        }
+      }
+
+      function enterPlaying() {
+        if (gameState !== "playing") {
+          setGameState("playing");
+          // Initial footstep stamp right beneath walker
+          stampWash(player.x, player.z, sharedUniforms.uTime.value, 3.8);
+          player.lastStampX = player.x;
+          player.lastStampZ = player.z;
+        }
+      }
+
+      // Start immediately if ?autostart=1
+      if (isAutostart) {
+        enterPlaying();
+      }
+
+      function isMobileLayout() {
+        return (
+          document.body.classList.contains("touch-active") ||
+          (window.matchMedia &&
+            window.matchMedia("(max-width: 820px), (pointer: coarse)").matches)
+        );
+      }
+
+      // Click canvas to start walking & request pointer lock on desktop (drag fallback always works)
+      canvasWrap.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (gameState === "title") {
+          enterPlaying();
+        }
+        if (gameState === "playing") {
+          isDragging = true;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          document.body.classList.add("dragging");
+          if (!isMobileLayout() && document.pointerLockElement !== renderer.domElement) {
+            try {
+              const p = renderer.domElement.requestPointerLock?.();
+              if (p && p.catch) p.catch(() => {});
+            } catch (_) {}
+          }
+        }
+      });
+
+      window.addEventListener("mouseup", () => {
+        isDragging = false;
+        document.body.classList.remove("dragging");
+      });
+
+      let skipNextPointerLockMove = false;
+      document.addEventListener("pointerlockchange", () => {
+        if (document.pointerLockElement === renderer.domElement) {
+          skipNextPointerLockMove = true;
+        }
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (gameState !== "playing") return;
+        let dx = 0;
+        let dy = 0;
+        if (document.pointerLockElement === renderer.domElement) {
+          if (skipNextPointerLockMove) {
+            skipNextPointerLockMove = false;
+            return;
+          }
+          dx = e.movementX || 0;
+          dy = e.movementY || 0;
+          if (Math.abs(dx) > 120 || Math.abs(dy) > 120) return;
+        } else if (isDragging) {
+          dx = e.clientX - lastMouseX;
+          dy = e.clientY - lastMouseY;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+        } else {
+          return;
+        }
+        camState.yaw -= dx * 0.0036;
+        camState.pitch = clamp(camState.pitch + dy * 0.0028, -0.18, 0.92);
+      });
+
+      window.addEventListener(
+        "wheel",
+        (e) => {
+          if (gameState !== "playing") return;
+          camState.dist = clamp(camState.dist + e.deltaY * 0.0045, 3.4, 14.5);
+        },
+        { passive: true }
+      );
+
+      window.addEventListener("keydown", (e) => {
+        const code = e.code;
+        if (gameState === "title" && (code === "Enter" || code === "Space")) {
+          e.preventDefault();
+          enterPlaying();
+          return;
+        }
+        if (code === "KeyP" || (code === "Escape" && gameState === "playing" && !document.pointerLockElement)) {
+          if (gameState === "playing") {
+            setGameState("paused");
+          } else if (gameState === "paused") {
+            setGameState("playing");
+          }
+          return;
+        }
+        if (gameState === "playing") {
+          keys.add(code);
+          if (code === "Space") {
+            e.preventDefault();
+            jumpQueued = true;
+          }
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keys.delete(e.code);
+      });
+
+      window.addEventListener("blur", () => {
+        keys.clear();
+        isDragging = false;
+        document.body.classList.remove("dragging");
+        resetTouchState();
+      });
+
+      resumeBtn.addEventListener("click", () => {
+        setGameState("playing");
+      });
+
+      // =========================================================================
+      // Touch Mini Controls (Thumb Joystick, Run Toggle, Jump, Touch Look/Pinch)
+      // =========================================================================
+      const touchState = {
+        joyId: null,
+        joyCenterX: 0,
+        joyCenterY: 0,
+        joyMaxR: 34,
+        joyX: 0,
+        joyY: 0,
+        runLocked: false,
+        lookId: null,
+        lookLastX: 0,
+        lookLastY: 0,
+        pinchDist: 0,
+      };
+
+      function resetTouchState() {
+        touchState.joyId = null;
+        touchState.joyX = 0;
+        touchState.joyY = 0;
+        touchState.lookId = null;
+        touchState.pinchDist = 0;
+        joyKnobEl.style.transform = "translate3d(0px, 0px, 0)";
+      }
+
+      function updateJoyFromClient(cx, cy) {
+        let dx = cx - touchState.joyCenterX;
+        let dy = cy - touchState.joyCenterY;
+        const dist = Math.hypot(dx, dy);
+        const maxR = touchState.joyMaxR;
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        touchState.joyX = dx / maxR;
+        touchState.joyY = dy / maxR;
+        joyKnobEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      }
+
+      function markTouchActive() {
+        document.body.classList.add("touch-active");
+        clickHintEl.textContent = "tap to walk";
+        if (document.pointerLockElement) {
+          document.exitPointerLock?.();
+        }
+      }
+
+      joyPadEl.addEventListener(
+        "touchstart",
+        (e) => {
+          markTouchActive();
+          if (gameState !== "playing") return;
+          e.preventDefault();
+          e.stopPropagation();
+          const t = e.changedTouches[0];
+          const rect = joyPadEl.getBoundingClientRect();
+          touchState.joyId = t.identifier;
+          touchState.joyCenterX = rect.left + rect.width * 0.5;
+          touchState.joyCenterY = rect.top + rect.height * 0.5;
+          touchState.joyMaxR = rect.width * 0.36;
+          updateJoyFromClient(t.clientX, t.clientY);
+        },
+        { passive: false }
+      );
+
+      joyPadEl.addEventListener(
+        "touchmove",
+        (e) => {
+          if (touchState.joyId === null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === touchState.joyId) {
+              updateJoyFromClient(t.clientX, t.clientY);
+              break;
+            }
+          }
+        },
+        { passive: false }
+      );
+
+      function endJoyTouch(e) {
+        if (touchState.joyId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === touchState.joyId) {
+            touchState.joyId = null;
+            touchState.joyX = 0;
+            touchState.joyY = 0;
+            joyKnobEl.style.transform = "translate3d(0px, 0px, 0)";
+            break;
+          }
+        }
+      }
+      joyPadEl.addEventListener("touchend", endJoyTouch);
+      joyPadEl.addEventListener("touchcancel", endJoyTouch);
+
+      // Also allow mouse pointer drag on the mini joystick (helpful for hybrid touchscreens/testing)
+      let mouseJoyActive = false;
+      joyPadEl.addEventListener("mousedown", (e) => {
+        if (gameState !== "playing") return;
+        e.preventDefault();
+        e.stopPropagation();
+        mouseJoyActive = true;
+        const rect = joyPadEl.getBoundingClientRect();
+        touchState.joyCenterX = rect.left + rect.width * 0.5;
+        touchState.joyCenterY = rect.top + rect.height * 0.5;
+        touchState.joyMaxR = rect.width * 0.36;
+        updateJoyFromClient(e.clientX, e.clientY);
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!mouseJoyActive) return;
+        updateJoyFromClient(e.clientX, e.clientY);
+      });
+      window.addEventListener("mouseup", () => {
+        if (!mouseJoyActive) return;
+        mouseJoyActive = false;
+        touchState.joyX = 0;
+        touchState.joyY = 0;
+        joyKnobEl.style.transform = "translate3d(0px, 0px, 0)";
+      });
+
+      btnJumpEl.addEventListener(
+        "touchstart",
+        (e) => {
+          markTouchActive();
+          if (gameState !== "playing") return;
+          e.preventDefault();
+          e.stopPropagation();
+          jumpQueued = true;
+        },
+        { passive: false }
+      );
+      btnJumpEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (gameState === "playing") jumpQueued = true;
+      });
+
+      function toggleTouchRun() {
+        touchState.runLocked = !touchState.runLocked;
+        btnRunEl.classList.toggle("active", touchState.runLocked);
+        btnRunEl.setAttribute("aria-pressed", String(touchState.runLocked));
+      }
+      btnRunEl.addEventListener(
+        "touchstart",
+        (e) => {
+          markTouchActive();
+          if (gameState !== "playing") return;
+          e.preventDefault();
+          e.stopPropagation();
+          toggleTouchRun();
+        },
+        { passive: false }
+      );
+      btnRunEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (gameState === "playing") toggleTouchRun();
+      });
+
+      // Touch camera look & pinch-to-zoom on canvas (use targetTouches so joystick thumb never interferes)
+      canvasWrap.addEventListener(
+        "touchstart",
+        (e) => {
+          markTouchActive();
+          if (gameState === "title") {
+            e.preventDefault();
+            enterPlaying();
+            return;
+          }
+          if (gameState !== "playing") return;
+          if (e.targetTouches.length === 2) {
+            touchState.lookId = null;
+            touchState.pinchDist = Math.hypot(
+              e.targetTouches[0].clientX - e.targetTouches[1].clientX,
+              e.targetTouches[0].clientY - e.targetTouches[1].clientY
+            );
+          } else if (touchState.lookId === null && e.changedTouches.length > 0) {
+            const t = e.changedTouches[0];
+            touchState.lookId = t.identifier;
+            touchState.lookLastX = t.clientX;
+            touchState.lookLastY = t.clientY;
+          }
+        },
+        { passive: false }
+      );
+
+      canvasWrap.addEventListener(
+        "touchmove",
+        (e) => {
+          if (gameState !== "playing") return;
+          e.preventDefault();
+          if (e.targetTouches.length === 2) {
+            const d = Math.hypot(
+              e.targetTouches[0].clientX - e.targetTouches[1].clientX,
+              e.targetTouches[0].clientY - e.targetTouches[1].clientY
+            );
+            if (touchState.pinchDist > 0) {
+              camState.dist = clamp(
+                camState.dist - (d - touchState.pinchDist) * 0.025,
+                3.4,
+                14.5
+              );
+            }
+            touchState.pinchDist = d;
+            return;
+          }
+          if (touchState.lookId !== null) {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              const t = e.changedTouches[i];
+              if (t.identifier === touchState.lookId) {
+                const dx = t.clientX - touchState.lookLastX;
+                const dy = t.clientY - touchState.lookLastY;
+                touchState.lookLastX = t.clientX;
+                touchState.lookLastY = t.clientY;
+                camState.yaw -= dx * 0.0052;
+                camState.pitch = clamp(camState.pitch + dy * 0.004, -0.18, 0.92);
+                break;
+              }
+            }
+          }
+        },
+        { passive: false }
+      );
+
+      function endLookTouch(e) {
+        if (e.targetTouches.length < 2) {
+          touchState.pinchDist = 0;
+        }
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === touchState.lookId) {
+            touchState.lookId = null;
+            break;
+          }
+        }
+      }
+      canvasWrap.addEventListener("touchend", endLookTouch);
+      canvasWrap.addEventListener("touchcancel", endLookTouch);
+
+      // =========================================================================
+      // Collision Resolution & Camera Occlusion Pull-in
+      // =========================================================================
+      function resolveWalkerPosition(prevX, prevZ, nextX, nextZ) {
+        let x = clamp(nextX, -58, 58);
+        let z = clamp(nextZ, -29.45, 58);
+
+        const wasOnJetty = Math.abs(prevX) <= 1.05 && prevZ < 0.8;
+        const inJettyCorridor = Math.abs(x) <= 1.05 && z <= 1.3;
+
+        if (wasOnJetty && z < 0.4) {
+          x = clamp(x, -0.82, 0.82);
+          z = clamp(z, -29.4, 1.5);
+        } else if (inJettyCorridor) {
+          if (z < 0.2) x = clamp(x, -0.82, 0.82);
+          z = Math.max(z, -29.4);
+        } else {
+          const minLandZ = shoreZ(x) + 0.35;
+          if (z < minLandZ) z = minLandZ;
+        }
+
+        const r = 0.36;
+        for (let i = 0; i < boxColliders.length; i++) {
+          const b = boxColliders[i];
+          const exMinX = b.minX - r;
+          const exMaxX = b.maxX + r;
+          const exMinZ = b.minZ - r;
+          const exMaxZ = b.maxZ + r;
+          if (x > exMinX && x < exMaxX && z > exMinZ && z < exMaxZ) {
+            const dxL = x - exMinX;
+            const dxR = exMaxX - x;
+            const dzT = z - exMinZ;
+            const dzB = exMaxZ - z;
+            const m = Math.min(dxL, dxR, dzT, dzB);
+            if (m === dxL) x = exMinX;
+            else if (m === dxR) x = exMaxX;
+            else if (m === dzT) z = exMinZ;
+            else z = exMaxZ;
+          }
+        }
+
+        for (let i = 0; i < circleColliders.length; i++) {
+          const c = circleColliders[i];
+          const dx = x - c.x;
+          const dz = z - c.z;
+          const minD = c.r + r;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < minD * minD) {
+            const d = Math.sqrt(dSq) || 0.001;
+            x = c.x + (dx / d) * minD;
+            z = c.z + (dz / d) * minD;
+          }
+        }
+        return [x, z];
+      }
+
+      // Reusable scratch math objects (zero GC in render loop)
+      const _raycaster = new THREE.Raycaster();
+      const _camAnchor = new THREE.Vector3();
+      const _desiredCam = new THREE.Vector3();
+      const _camRayDir = new THREE.Vector3();
+      const _camTarget = new THREE.Vector3();
+      const _fwd = new THREE.Vector3();
+      const _right = new THREE.Vector3();
+
+      function dampAngle(a, b, lambda, dt) {
+        let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return a + diff * (1 - Math.exp(-lambda * dt));
+      }
+
+      // =========================================================================
+      // Resize & Adaptive Pixel Ratio
+      // =========================================================================
+      function resizeTargets(newRatio) {
+        currentPixelRatio = newRatio;
+        renderer.setPixelRatio(currentPixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        rtW = Math.max(2, Math.floor(window.innerWidth * currentPixelRatio));
+        rtH = Math.max(2, Math.floor(window.innerHeight * currentPixelRatio));
+        colorRT.setSize(rtW, rtH);
+        edgeRT.setSize(rtW, rtH);
+        postUniforms.uResolution.value.set(rtW, rtH);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        resizeTargets(currentPixelRatio);
+      });
+
+      // Seed initial paint around shore look point so the opening paper isn't blank
+      stampWash(-1.5, 2.2, -1.5, 4.2);
+
+      // =========================================================================
+      // Main Animation Loop (with software-WebGL afterDraw pacing + adaptive PR)
+      // =========================================================================
+      let lastNowMs = performance.now();
+      let simTime = 0;
+      let slowFrameCount = 0;
+      let frameId = 0;
+
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      }
+
+      function stepSimulation(dt) {
+        simTime += dt;
+        sharedUniforms.uTime.value = simTime;
+
+        // Gentle rocking for rowing boat
+        boatGroup.rotation.z = Math.sin(simTime * 1.15) * 0.042;
+        boatGroup.rotation.x = Math.cos(simTime * 0.85) * 0.024;
+        boatGroup.position.y = 0.045 + Math.sin(simTime * 1.3) * 0.022;
+
+        // Subtle lantern flicker
+        lanternLight.intensity = 1.1 + Math.sin(simTime * 6.5) * 0.12;
+
+        if (gameState === "title") {
+          // Slow camera drift along the shore, painting gently where it looks
+          const driftT = simTime * 0.14;
+          const lookX = Math.sin(driftT) * 11.0 - 2.0;
+          const lookZ = shoreZ(lookX) + 3.2;
+          const lookY = groundHeight(lookX, lookZ) + 1.0;
+
+          _camTarget.set(lookX, lookY, lookZ);
+          _desiredCam.set(lookX * 0.65 + 4.0, lookY + 3.1, lookZ + 11.5);
+          const k = 1 - Math.exp(-3.0 * dt);
+          camState.pos.lerp(_desiredCam, k);
+          camState.target.lerp(_camTarget, k);
+          camera.position.copy(camState.pos);
+          camera.lookAt(camState.target);
+
+          driftStampTimer += dt;
+          if (driftStampTimer > 0.45) {
+            driftStampTimer = 0;
+            stampWash(lookX, lookZ, simTime, 3.4);
+          }
+        } else if (gameState === "playing") {
+          walkActiveTime += dt;
+
+          // Camera-relative movement direction
+          const forwardZ = -Math.cos(camState.yaw);
+          const forwardX = -Math.sin(camState.yaw);
+          _fwd.set(forwardX, 0, forwardZ).normalize();
+          _right.set(-_fwd.z, 0, _fwd.x);
+
+          let moveX = 0;
+          let moveZ = 0;
+          if (keys.has("KeyW") || keys.has("ArrowUp")) {
+            moveX += _fwd.x;
+            moveZ += _fwd.z;
+          }
+          if (keys.has("KeyS") || keys.has("ArrowDown")) {
+            moveX -= _fwd.x;
+            moveZ -= _fwd.z;
+          }
+          if (keys.has("KeyD") || keys.has("ArrowRight")) {
+            moveX += _right.x;
+            moveZ += _right.z;
+          }
+          if (keys.has("KeyA") || keys.has("ArrowLeft")) {
+            moveX -= _right.x;
+            moveZ -= _right.z;
+          }
+
+          // Combine mini touch joystick input (joyY < 0 is forward)
+          const joyMag = Math.hypot(touchState.joyX, touchState.joyY);
+          if (joyMag > 0.12) {
+            moveX += _right.x * touchState.joyX + _fwd.x * -touchState.joyY;
+            moveZ += _right.z * touchState.joyX + _fwd.z * -touchState.joyY;
+          }
+
+          const moveLen = Math.hypot(moveX, moveZ);
+          const isRunning =
+            keys.has("ShiftLeft") ||
+            keys.has("ShiftRight") ||
+            touchState.runLocked ||
+            joyMag > 0.84;
+          const speed = moveLen > 0.01 ? (isRunning ? 7.2 : 4.2) : 0;
+
+          if (moveLen > 0.01) {
+            moveX /= moveLen;
+            moveZ /= moveLen;
+            const nextX = player.x + moveX * speed * dt;
+            const nextZ = player.z + moveZ * speed * dt;
+            const [rx, rz] = resolveWalkerPosition(player.x, player.z, nextX, nextZ);
+            player.x = rx;
+            player.z = rz;
+
+            const targetYaw = Math.atan2(moveX, moveZ);
+            player.yaw = dampAngle(player.yaw, targetYaw, 12.0, dt);
+
+            if (Math.hypot(player.x - player.lastStampX, player.z - player.lastStampZ) > 0.55) {
+              stampWash(player.x, player.z, simTime, isRunning ? 3.9 : 3.5);
+              player.lastStampX = player.x;
+              player.lastStampZ = player.z;
+            }
+          }
+
+          // Jump & gravity
+          if (jumpQueued) {
+            jumpQueued = false;
+            if (player.grounded) {
+              player.vy = 6.2;
+              player.grounded = false;
+            }
+          }
+          const floorY = walkSurfaceHeight(player.x, player.z);
+          player.vy -= 17.5 * dt;
+          player.y += player.vy * dt;
+          if (player.y <= floorY) {
+            if (!player.grounded && player.vy < -2.5) {
+              stampWash(player.x, player.z, simTime, 3.8);
+            }
+            player.y = floorY;
+            player.vy = 0;
+            player.grounded = true;
+          }
+
+          // Walker gait animation (swing faster when running, tuck legs when jumping)
+          walkerGroup.position.set(player.x, player.y, player.z);
+          walkerGroup.rotation.y = player.yaw;
+
+          if (!player.grounded) {
+            // Tuck legs & lift arms slightly in midair
+            leftLeg.hipPivot.rotation.x = -0.85;
+            leftLeg.kneePivot.rotation.x = 1.25;
+            rightLeg.hipPivot.rotation.x = -0.75;
+            rightLeg.kneePivot.rotation.x = 1.15;
+            leftArmPivot.rotation.x = -0.45;
+            rightArmPivot.rotation.x = -0.45;
+            walkerBodyPivot.position.y = 0.06;
+          } else if (speed > 0.1) {
+            player.stridePhase += speed * dt * (isRunning ? 2.15 : 1.9);
+            const swingAmp = isRunning ? 0.85 : 0.55;
+            const s = Math.sin(player.stridePhase);
+            const c = Math.cos(player.stridePhase);
+            leftLeg.hipPivot.rotation.x = s * swingAmp;
+            rightLeg.hipPivot.rotation.x = -s * swingAmp;
+            leftLeg.kneePivot.rotation.x = Math.max(0, -c * (isRunning ? 0.7 : 0.4));
+            rightLeg.kneePivot.rotation.x = Math.max(0, c * (isRunning ? 0.7 : 0.4));
+            leftArmPivot.rotation.x = -s * swingAmp * 0.85;
+            rightArmPivot.rotation.x = s * swingAmp * 0.85;
+            walkerBodyPivot.position.y = Math.abs(c) * (isRunning ? 0.065 : 0.035);
+            scarfTail.rotation.x = -0.25 - Math.abs(s) * 0.25;
+          } else {
+            const idleK = 1 - Math.exp(-10 * dt);
+            leftLeg.hipPivot.rotation.x *= 1 - idleK;
+            rightLeg.hipPivot.rotation.x *= 1 - idleK;
+            leftLeg.kneePivot.rotation.x *= 1 - idleK;
+            rightLeg.kneePivot.rotation.x *= 1 - idleK;
+            leftArmPivot.rotation.x *= 1 - idleK;
+            rightArmPivot.rotation.x *= 1 - idleK;
+            walkerBodyPivot.position.y *= 1 - idleK;
+          }
+
+          // Sky wash trigger: reaching end of jetty OR painting a fair patch
+          const paintedRatio = totalLandCells > 0 ? coveredLandCells / totalLandCells : 0;
+          if (!skyWashTriggered && (player.z <= -26.5 || paintedRatio >= 0.24)) {
+            skyWashTriggered = true;
+            sharedUniforms.uSkyWashTime.value = simTime;
+          }
+
+          // Last wash trigger: after 2 minutes of walking OR once most of the land is painted
+          if (!lastWashTriggered && (walkActiveTime >= 120.0 || paintedRatio >= 0.72)) {
+            lastWashTriggered = true;
+            sharedUniforms.uLastWash.value.set(player.x, player.z, simTime);
+            if (!skyWashTriggered) {
+              skyWashTriggered = true;
+              sharedUniforms.uSkyWashTime.value = simTime;
+            }
+          }
+
+          // Third-person camera with wall/cottage/ground pull-in
+          _camAnchor.set(player.x, player.y + 1.45, player.z);
+          const horizDist = Math.cos(camState.pitch) * camState.dist;
+          const vertDist = Math.sin(camState.pitch) * camState.dist;
+          _desiredCam.set(
+            _camAnchor.x + Math.sin(camState.yaw) * horizDist,
+            _camAnchor.y + vertDist,
+            _camAnchor.z + Math.cos(camState.yaw) * horizDist
+          );
+
+          // Occluder pull-in raycast
+          _camRayDir.subVectors(_desiredCam, _camAnchor);
+          const fullDist = _camRayDir.length();
+          if (fullDist > 0.1) {
+            _camRayDir.divideScalar(fullDist);
+            _raycaster.set(_camAnchor, _camRayDir);
+            _raycaster.far = fullDist;
+            const hits = _raycaster.intersectObjects(cameraOccluders, false);
+            if (hits.length > 0) {
+              const safeD = Math.max(1.2, hits[0].distance - 0.35);
+              _desiredCam.copy(_camAnchor).addScaledVector(_camRayDir, safeD);
+            }
+          }
+          // Keep camera comfortably above terrain/water surface
+          const minCamY = walkSurfaceHeight(_desiredCam.x, _desiredCam.z) + 0.55;
+          if (_desiredCam.y < minCamY) _desiredCam.y = minCamY;
+
+          const camK = 1 - Math.exp(-10.0 * dt);
+          camState.pos.lerp(_desiredCam, camK);
+          camState.target.lerp(_camAnchor, camK);
+          camera.position.copy(camState.pos);
+          camera.lookAt(camState.target);
+
+          // Update corner location caption
+          const nextCap = getLocationCaption(player.x, player.z);
+          if (nextCap !== currentCaption) {
+            currentCaption = nextCap;
+            captionEl.textContent = nextCap;
+          }
+        }
+
+        // Upload wash map only when changed
+        if (washDirty) {
+          washTex.needsUpdate = true;
+          washDirty = false;
+        }
+      }
+
+      function renderFrame() {
+        // Pass 1: Lambert-lit & repainted watercolour scene into colorRT
+        skyMesh.visible = true;
+        scene.overrideMaterial = null;
+        renderer.setRenderTarget(colorRT);
+        renderer.setClearColor(0xf7f2e7, 1.0);
+        renderer.clear(true, true, false);
+        renderer.render(scene, camera);
+
+        // Pass 2: Flat colour + linear-sqrt depth into edgeRT (sky excluded -> clear 1,1,1,1)
+        skyMesh.visible = false;
+        scene.overrideMaterial = edgeOverrideMat;
+        renderer.setRenderTarget(edgeRT);
+        renderer.setClearColor(0xffffff, 1.0);
+        renderer.clear(true, true, false);
+        renderer.render(scene, camera);
+        scene.overrideMaterial = null;
+        skyMesh.visible = true;
+
+        // Pass 3: Wobbly graphite outlines, paper grain & watery margin to screen
+        renderer.setRenderTarget(null);
+        renderer.render(postScene, postCam);
+      }
+
+      function tick() {
+        const nowMs = performance.now();
+        const rawDt = (nowMs - lastNowMs) * 0.001;
+        lastNowMs = nowMs;
+        const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+        // Lower pixel ratio automatically on GPU if frames get slow
+        if (!isSoftwareGl && rawDt > 0.032) {
+          slowFrameCount++;
+          if (slowFrameCount > 25 && currentPixelRatio > 0.85) {
+            slowFrameCount = 0;
+            resizeTargets(Math.max(0.85, currentPixelRatio - 0.25));
+          }
+        } else {
+          slowFrameCount = Math.max(0, slowFrameCount - 1);
+        }
+
+        stepSimulation(dt);
+        renderFrame();
+
+        if (isSoftwareGl) {
+          afterDraw(tick);
+        } else {
+          frameId = requestAnimationFrame(tick);
+        }
+      }
+
+      tick();
+
+      // Clean test/debug hook for deterministic verification (read-only state)
+      window.__HOLLIN__ = {
+        getState: () => ({
+          gameState,
+          x: player.x,
+          y: player.y,
+          z: player.z,
+          yaw: player.yaw,
+          grounded: player.grounded,
+          coveredLandCells,
+          totalLandCells,
+          skyWashTriggered,
+          lastWashTriggered,
+          caption: currentCaption,
+          walkActiveTime,
+        }),
+      };
+    </script>
+  </body>
+</html>

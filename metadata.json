@@ -1,0 +1,6 @@
+{
+  "name": "Hollin Water",
+  "description": "A third-person 3D watercolour sketchbook world where colour blooms from your footsteps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
